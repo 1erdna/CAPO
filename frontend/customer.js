@@ -87,7 +87,7 @@ function renderTable() {
 
 function renderMenu() {
   app.innerHTML = `<section class="shell menu-shell">
-    <div class="section-heading split"><div><p class="eyebrow">CAPO RESTOBAR</p><h1>The menu</h1></div>
+    <div class="section-heading split"><div><p class="eyebrow">CÁPO RESTOBAR</p><h1>The menu</h1><p>Classroom demo catalog</p></div>
       ${orderSetup.fullName ? `<a class="button subtle" href="#order">Edit ${orderSetup.orderType === 'DINE_IN' ? 'dine-in' : 'pickup'} details</a>`
         : '<a class="button subtle" href="#order">Set up order</a>'}
     </div>

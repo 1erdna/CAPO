@@ -1,6 +1,6 @@
 # CAPO Restaurant Ordering and Management System
 
-CAPO Restobar's classroom software engineering project. Guests can browse the menu, order for dine-in or pickup, reserve a table, and track their visit. Staff can manage the queue, reservations and service requests. Administrators manage the catalog, table QR codes, staff accounts, and the optional delivery partner link.
+Cápo Restobar's classroom software engineering project. Guests can browse the menu, order for dine-in or pickup, reserve a table, and track their visit. Staff can manage the queue, reservations and service requests. Administrators manage the catalog, table QR codes, staff accounts, and the optional delivery partner link.
 
 | Entry point | Use |
 | --- | --- |

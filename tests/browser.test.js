@@ -23,7 +23,12 @@ test('UI-01 desktop dine-in, cart edit, checkout, staff queue, and live customer
   staff.on('pageerror', error => errors.push(error.message));
   try {
     await customer.goto(server.origin);
-    await customer.getByRole('heading', { name: 'CAPO', exact: true }).waitFor();
+    await customer.getByRole('heading', { name: 'Cápo Restobar', exact: true }).waitFor();
+    assert.equal(await customer.getByRole('link', { name: 'Follow on Facebook' }).getAttribute('href'),
+      'https://www.facebook.com/profile.php?id=61592608112328');
+    assert.equal(await customer.getByRole('link', { name: 'Call 0927 841 2346' }).getAttribute('href'),
+      'tel:+639278412346');
+    await customer.locator('.hero-art img').evaluate(image => image.decode());
     await customer.getByRole('link', { name: 'Order now' }).click();
     await customer.getByLabel('Your name').fill('Browser Test Customer');
     await customer.getByRole('button', { name: 'Continue' }).click();
@@ -72,6 +77,8 @@ test('UI-02 mobile reservation form, persistent tracking and usable menu layout'
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   try {
     await page.goto(server.origin);
+    await page.getByRole('heading', { name: 'Cápo Restobar', exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
     await page.getByRole('link', { name: 'Reserve' }).click();
     await page.getByLabel('Your name').fill('Mobile Test Customer');
     await page.getByLabel('Mobile number').fill('09123456789');
