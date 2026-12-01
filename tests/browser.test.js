@@ -94,7 +94,9 @@ test('UI-02 mobile reservation form, persistent tracking and usable menu layout'
     await page.getByRole('link', { name: 'Menu', exact: true }).click();
     await page.getByRole('button', { name: 'Drinks', exact: true }).click();
     await page.getByRole('heading', { name: 'Matcha Cloud Shake' }).waitFor();
-    await page.locator('.menu-card img').first().evaluate(image => image.decode());
+    const matcha = page.locator('.menu-card').filter({ hasText: 'Matcha Cloud Shake' });
+    await matcha.getByText('₱219.00', { exact: true }).waitFor();
+    assert.equal(await page.locator('.menu-card img').count(), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
     await page.getByRole('button', { name: 'Customize Matcha Cloud Shake' }).click();
     await page.getByRole('button', { name: 'Add to cart' }).click();

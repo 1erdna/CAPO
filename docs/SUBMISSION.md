@@ -33,16 +33,15 @@ The same Node.js service serves the responsive frontend and JSON API. The custom
 | --- | --- |
 | [Revised use-case diagram](https://trello.com/c/LcVt4vuJ) | QR ordering, pickup, order cancellation, queue, status, service calls, bill and invoice, staff/admin logins, menu controls and external delivery configuration |
 | [Class diagram](https://trello.com/c/YGU9ZzRq) | User accounts, customer records, menus and items, tables, order queue, service/bill requests, invoices/receipts and external delivery are represented in the [MongoDB data model](MONGODB-DATA-MODEL.md) |
-| [Landing](https://trello.com/c/iwtnpIKQ), [order setup](https://trello.com/c/rQwWT25e), [table selection](https://trello.com/c/U4dErRSj) and [menu](https://trello.com/c/zxa5npXp) | Brown-and-gold visual palette, CAPO serif wordmark, step-by-step order setup, table grid, search, section/category filters, and photo cards |
+| [Landing](https://trello.com/c/iwtnpIKQ), [order setup](https://trello.com/c/rQwWT25e), [table selection](https://trello.com/c/U4dErRSj) and [menu](https://trello.com/c/zxa5npXp) | Brown-and-gold palette, step-by-step order setup, table grid, and a searchable menu organized by category |
 | [Reservation](https://trello.com/c/FZt0tBvG), [customization](https://trello.com/c/kMq7HIZm) and [checkout](https://trello.com/c/vJoISXG1) | Responsive forms, persisted bookings, validated modifiers, cart review and checkout |
 | [Cápo Restobar on Facebook](https://www.facebook.com/profile.php?id=61592608112328) | Customer landing page uses the restaurant’s published name, profile mark, menu highlights, Nazareth address, and phone number. The [posted menu](https://www.facebook.com/photo/?fbid=122099872407420270) is linked on the homepage. |
 
-The GitHub branch audit found the database implementation and no committed frontend or backend. The Trello screenshots show a locally run prototype. This build uses those screens as design references, retains the existing database work and uses illustrative menu images. The screenshot's optional guest account prompt is outside the revised use case and this guest-flow build.
+The integration builds on the existing MongoDB branch. The Trello screenshots guided the layout, and Cápo’s Facebook page supplied the logo and visitor information. Customers order as guests.
 
 ## Decisions and remaining work
 
 - The homepage links to the restaurant’s published Facebook menu. The ordering catalog and reservations are labeled as classroom demo features. The business contact information comes from the Facebook menu cover.
-
 - Bookings last 90 minutes and can be requested up to 90 days ahead. Pending, confirmed and seated bookings block overlap for the table.
 - Direct orders support dine-in and pickup. Delivery opens an external storefront if the admin configures one. That provider handles fulfillment and payment.
 - CAPO records simulated Cash, Card and E-Wallet payments. It does not collect payment instrument details. It does not perform real charging, live tax calculations, or official invoicing.

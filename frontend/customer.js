@@ -34,10 +34,6 @@ const formButton = label => `<button class="primary wide" type="submit">${label}
 const option = (value, label, selected = false) => `<option value="${h(value)}" ${selected ? 'selected' : ''}>${h(label)}</option>`;
 const tableOptions = (selected = '') => option('', 'Choose a table') + (tables ?? [])
   .map(table => option(table._id, table.code + ' · ' + table.capacity + ' seats', selected === table._id)).join('');
-const foodImages = {
-  'SILOG-TOCINO': 'tocino', 'WINGS-BUFFALO': 'wings', 'BBQ-PORK': 'barbecue',
-  'SIGNATURE-CAPO': 'signature', 'SIGNATURE-UBE': 'ube', 'SIGNATURE-MATCHA': 'matcha',
-};
 const categoryType = category => category.kind ?? 'Foods';
 const trackUrl = entry => '#track/' + entry.type + '/' + entry.code + '/' + entry.trackingKey;
 const trackingHeaders = entry => ({ 'X-Tracking-Key': entry.trackingKey });
@@ -116,9 +112,12 @@ function updateMenu() {
     return `<section class="menu-section"><div class="category-heading"><h2>${h(category.name)}</h2><span>${items.length} ${items.length === 1 ? 'item' : 'items'}</span></div>
       <div class="menu-grid">${items.map(item => `
         <article class="menu-card">
-          ${foodImages[item.sku] ? `<img src="/images/${foodImages[item.sku]}.webp" alt="" loading="lazy">` : ''}
-          <div class="menu-card-body"><div><h3>${h(item.name)}</h3><p>${h(item.description)}</p><strong>${money(item.priceCentavos)}</strong></div>
-          <button type="button" data-item="${h(item._id)}" aria-label="Customize ${h(item.name)}" class="round">+</button></div>
+          <h3>${h(item.name)}</h3>
+          ${item.description ? `<p>${h(item.description)}</p>` : ''}
+          <div class="menu-card-actions">
+            <strong>${money(item.priceCentavos)}</strong>
+            <button type="button" data-item="${h(item._id)}" aria-label="Customize ${h(item.name)}" class="round">+</button>
+          </div>
         </article>`).join('')}</div></section>`;
   }).join('');
   document.querySelector('#menu-results').innerHTML = sections || '<p class="empty">No menu items match your search.</p>';
