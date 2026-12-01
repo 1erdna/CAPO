@@ -23,20 +23,13 @@
   <main id="content" tabindex="-1">
     <div id="home">
       <section class="hero" aria-labelledby="home-title">
+        <a class="button subtle small hero-corner" href="/staff.html">Staff sign in</a>
         <div class="home-shell hero-inner">
-          <div class="hero-copy">
-            <p class="eyebrow">Nazareth, Cagayan de Oro</p>
-            <h1 id="home-title">Cápo <span>Restobar</span></h1>
-            <p class="hero-tagline">All-day silog, Filipino barbecue, and neighborhood meals.</p>
-            <div class="row">
-              <a class="button primary" href="#order">Order now</a>
-              <a class="button subtle" href="#menu">View menu</a>
-            </div>
-            <p class="demo-note">Online ordering and reservations are for a classroom demo.</p>
-          </div>
-          <div class="hero-art">
-            <img src="/images/capo-restobar-mark.webp" width="540" height="540" alt="">
-          </div>
+          <h1 id="home-title">Cápo <span>Restobar</span></h1>
+          <p class="hero-tagline">Good food. Better vibes.</p>
+          <a class="button primary hero-order" href="#order">Order now</a>
+          <a class="hero-menu-link" href="#menu">Menu</a>
+          <p class="demo-note">Classroom ordering and reservation demo</p>
         </div>
       </section>
       <section class="home-menu" aria-labelledby="facebook-menu-title">
@@ -62,15 +55,22 @@
         </div>
       </section>
       <section class="home-shell visit" aria-labelledby="visit-title">
-        <div>
-          <h2 id="visit-title">Visit Cápo</h2>
-          <address>Corner of 21st and 4th Streets, Nazareth<br>Cagayan de Oro City</address>
+        <div class="visit-profile">
+          <img class="visit-mark" src="/images/capo-restobar-mark.webp" width="64" height="64" alt="">
+          <div>
+            <h2 id="visit-title">Visit Cápo</h2>
+            <address>Corner of 21st and 4th Streets, Nazareth<br>Cagayan de Oro City</address>
+          </div>
         </div>
         <div class="visit-actions">
           <a class="button primary" href="https://www.google.com/maps/search/?api=1&amp;query=21st%20and%204th%20Streets%2C%20Nazareth%2C%20Cagayan%20de%20Oro">Get directions</a>
           <a class="button subtle" href="tel:+639278412346">Call 0927 841 2346</a>
         </div>
       </section>
+      <nav class="home-shell home-demo-links" aria-label="Classroom demo">
+        <a href="#reserve">Reserve a table</a>
+        <a href="#track">Track an order</a>
+      </nav>
     </div>
     <div id="app" hidden></div>
   </main>
@@ -79,7 +79,6 @@
       <span>Cápo Restobar</span>
       <nav aria-label="Restaurant links">
         <a href="https://www.facebook.com/profile.php?id=61592608112328">Follow on Facebook</a>
-        <a href="/staff.html">Staff sign in</a>
       </nav>
     </div>
   </footer>

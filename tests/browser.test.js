@@ -28,7 +28,9 @@ test('UI-01 desktop dine-in, cart edit, checkout, staff queue, and live customer
       'https://www.facebook.com/profile.php?id=61592608112328');
     assert.equal(await customer.getByRole('link', { name: 'Call 0927 841 2346' }).getAttribute('href'),
       'tel:+639278412346');
-    await customer.locator('.hero-art img').evaluate(image => image.decode());
+    await customer.locator('.visit-mark').evaluate(image => image.decode());
+    const landingTitle = await customer.getByRole('heading', { name: 'Cápo Restobar', exact: true }).boundingBox();
+    assert.equal(Math.round(landingTitle.x + landingTitle.width / 2), 720);
     await customer.getByRole('link', { name: 'Order now' }).click();
     await customer.getByLabel('Your name').fill('Browser Test Customer');
     await customer.getByRole('button', { name: 'Continue' }).click();
