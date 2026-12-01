@@ -1,48 +1,18 @@
-# CAPO MongoDB data model (initial implementation)
+# CAPO MongoDB data model
 
-MongoDB is the team's chosen DBMS based on the professor's suggestion. The database is named **`capo_db`**.
+The database is named **`capo_db`**. The integration retains the project's eight operational collections and adds one settings collection for the delivery storefront. The migration in `database/mongodb/init.js` can be rerun. Its new fields are optional on older records so the original data remains usable.
 
-## Core collections
-
-| Collection | Key fields | Role |
+| Collection | Key fields | Class-diagram mapping |
 | --- | --- | --- |
-| `users` | `_id`, `email`, `passwordHash`, `role` | Staff/cashier/admin authentication; only salted password hashes, never raw passwords |
-| `customers` | `_id`, `fullName`, `phone` | Optional customer profile for orders, required for reservations |
-| `restaurantTables` | `_id`, `code`, `capacity` | Dine-in table inventory |
-| `reservations` | `reservationCode`, `customerId`, `tableId`, `startAt`, `endAt`, `guestCount`, `status` | Reservation lifecycle |
-| `menuCategories` | `code`, `name`, `sortOrder` | Digital menu grouping |
-| `menuItems` | `sku`, `categoryId`, `name`, `priceCentavos`, `modifierGroups[]` | Menu items and customization options |
-| `orders` | `orderNumber`, `orderType`, `status`, `items[]`, `totals` | Restaurant orders and checkout snapshots |
-| `payments` | `orderId`, `amountCentavos`, `method`, `status` | Cash/card/e-wallet payment tracking |
-
-### Why embedded documents?
-
-- Each **menuItem** contains its modifier groups and choices. The API can render the item and its customization choices in one read.
-- Each **order** contains the ordered item names, price snapshots and selected modifiers. Editing a menu later does not retroactively alter a paid receipt.
-- **Payments**, **customers**, **tables**, and **reservations** are separate because they have independent lifecycles and queries.
-
-References use MongoDB `ObjectId` values; documents are not relational tables. A database validator checks document shape, while the backend must check reference existence and cross-document rules.
-
-## Monetary convention
-
-`priceCentavos` and every `*Centavos` amount are integer centavos, for example **PHP 125.00 = 12500**. Never use binary floating point for billing calculations.
-
-- `lineTotalCentavos = quantity * (unitPriceCentavos + sum(selectedModifiers.priceDeltaCentavos))`
-- `totalCentavos = subtotalCentavos - discountCentavos + taxCentavos + deliveryFeeCentavos`
-- Calculate and verify totals **server-side**; never accept frontend totals as authoritative.
-
-## Reservation and order rules for backend integration
-
-- Prevent overlapping table reservations: for a candidate `[startAt, endAt)`, reject active reservations with `startAt < newEndAt` and `endAt > newStartAt`; compare `guestCount` to table capacity.
-- Require `tableId` for `DINE_IN` orders and ensure it references an active table; validate delivery fields if delivery becomes part of scope.
-- Enforce modifier group's `minSelect` and `maxSelect` and only allow currently available options.
-- Generate collision-resistant `orderNumber` and `reservationCode`; unique indexes reject duplicates.
-- Only accept authorized status transitions. A paid or cancelled order should not be silently overwritten.
-- Payment collection does **not** store card credentials or e-wallet tokens. Verify external provider callbacks on the server.
-- For multi-document payment/order updates, use a MongoDB **replica set with transactions** (MongoDB Atlas provides this). The single-container demo is for development and does not provide transactions.
-- Database validators cannot enforce cross-collection foreign keys, billing arithmetic, or reservation overlap on their own.
-
-## Relationship sketch
+| `users` | `_id`, `email`, `passwordHash`, `role`, `isActive`, `sessionHash`, `sessionExpiresAt` | UserAccount, Staff and Admin. The existing Cashier role can record payments |
+| `customers` | `_id`, `fullName`, `phone`, `createdAt` | Customer contact details per order or reservation |
+| `restaurantTables` | `_id`, `code`, `capacity`, `isActive`, `bookingVersion` | DiningTable. TableQRCode is generated from the active table code and deployment URL |
+| `reservations` | `reservationCode`, `customerId`, `tableId`, `startAt`, `endAt`, `guestCount`, `status` | Reservable tables from the Trello reservation card |
+| `menuCategories` | `code`, `name`, `kind`, `sortOrder`, `isActive` | Menu groups with food, drink and add-on sections |
+| `menuItems` | `sku`, `categoryId`, `name`, `priceCentavos`, `modifierGroups[]`, `isAvailable` | MenuItem and nested customization options |
+| `orders` | `orderNumber`, `orderType`, `customerId`, `tableId`, `status`, `items[]`, `totals`, `requests[]` | Order and embedded OrderItem snapshots. OrderQueue is a query over orders. ServiceRequest and BillRequest are embedded with a type and status |
+| `payments` | `orderId`, `recordedByUserId`, `amountCentavos`, `method`, `status`, `mode`, `transactionReference` | Receipt information. Invoice is derived from the order number, line items, amounts and paid receipts |
+| `restaurantSettings` | `_id` of `externalDelivery`, `url` | ExternalDeliveryLink. One optional storefront is supported |
 
 ~~~mermaid
 erDiagram
@@ -53,7 +23,16 @@ erDiagram
   MENU_CATEGORIES ||--o{ MENU_ITEMS : contains
   MENU_ITEMS ||--o{ ORDERS : item_snapshots
   ORDERS ||--o{ PAYMENTS : settled_by
-  USERS o|--o{ ORDERS : entered_by
+  USERS o|--o{ PAYMENTS : records
 ~~~
 
-**Pending project review:** The team's Trello board has a CAPO class diagram and UI/UX tasks; exact entity names, features, delivery support, discounts and receipt/tax logic should be reconciled with that approved class diagram and the backend contract.
+## Data integrity
+
+- References use MongoDB ObjectIds. Database validators enforce document shapes. Express checks reference existence, permissions, totals, workflow transitions and cross-record rules.
+- Order lines snapshot item names, base prices, modifier prices, instructions and quantities. Editing the catalog preserves prior order and invoice amounts. Deactivation removes items from browsing while retaining history.
+- `lineTotalCentavos = quantity × (unitPriceCentavos + sum of modifier prices)`. Totals are server-calculated in integer centavos.
+- `totalCentavos = subtotalCentavos - discountCentavos + taxCentavos + deliveryFeeCentavos`. Discount, tax and delivery fields are retained for compatibility and are zero for the current demo.
+- Reservations use the half-open interval `[startAt, endAt)`. The transaction updates a version on the table before checking overlap, so concurrent requests for the same table serialize. Only Pending, Confirmed and Seated bookings block availability.
+- Checkout and reservation requests use a transaction and a unique submission key to prevent duplicate records when the same request is retried.
+- Payment recording locks the order document inside a transaction, verifies the remaining balance and writes one demonstration payment. Receipt and invoice details are derived from the stored order and payment. The legacy payment shape remains readable.
+- Guest tracking keys are random and distinct from display codes. Staff session tokens are stored only as hashes with expiry. Passwords use salted scrypt hashes.

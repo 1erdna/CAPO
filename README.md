@@ -1,94 +1,75 @@
-# CAPO — Restaurant Ordering and Management System
+# CAPO Restaurant Ordering and Management System
 
-Software Engineering group project for the CAPO restaurant. **Database implementation: MongoDB**.
+CAPO Restobar's classroom software engineering project. Guests can browse the menu, order for dine-in or pickup, reserve a table, and track their visit. Staff can manage the queue, reservations and service requests. Administrators manage the catalog, table QR codes, staff accounts, and the optional delivery partner link.
 
-The database work is on branch `andrei/database`; `main` remains separate for team integration.
-
-## What's implemented
-
-- 8 MongoDB collections: `users`, `customers`, `restaurantTables`, `reservations`, `menuCategories`, `menuItems`, `orders`, `payments`
-- Collection-level **JSON Schema validation**, unique indexes and query indexes
-- Embedded menu modifiers and immutable-by-convention order item price snapshots
-- Repeatable demo data for a menu, reservations, customer order and payment
-- Sample reporting queries, smoke tests and **Docker Compose local MongoDB startup**
-
-**This is a runnable local MongoDB database implementation, not an already-hosted MongoDB Atlas cluster.** Actual Atlas provisioning requires an Atlas account and connection.
-
-## Start the database (easy way)
-
-Install **Docker Desktop** and ensure it is running. From this branch's repository folder:
-
-~~~bash
-cp .env.example .env
-# Open .env and set a private MONGO_ROOT_PASSWORD
-docker compose up -d
-docker compose ps
-~~~
-
-Windows PowerShell: use `Copy-Item .env.example .env` instead of `cp`, then edit `.env`.
-
-On first startup, Docker creates `capo_db`, configures validators and indexes, and inserts fictional demo records. MongoDB is accessible on **127.0.0.1:27017**; a named Docker volume keeps your data between restarts.
-
-### Test the database
-
-~~~bash
-docker compose exec -T mongo sh -lc 'mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --file /workspace/database/smoke-test.js'
-~~~
-
-### Run sample MongoDB queries
-
-~~~bash
-docker compose exec -T mongo sh -lc 'mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --file /workspace/database/sample-queries.js'
-~~~
-
-### Connect with MongoDB Compass
-
-Use MongoDB Compass and connect with:
-
-~~~text
-mongodb://capo_root:<YOUR_LOCAL_PASSWORD>@127.0.0.1:27017/capo_db?authSource=admin
-~~~
-
-Replace the password placeholder with your value in `.env` (URL-encode special characters).
-
-### Apply database changes to an existing Docker volume
-
-MongoDB's Docker initialization scripts run **only when the database volume is empty**. Reapply validation rules and indexes after editing the schema:
-
-~~~bash
-docker compose exec -T mongo sh -lc 'mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --file /workspace/database/init.js'
-~~~
-
-Rerun the seed script if you need any missing demo records (it uses upserts):
-
-~~~bash
-docker compose exec -T mongo sh -lc 'mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --file /workspace/database/seed.js'
-~~~
-
-**Warning:** `docker compose down -v` deletes the MongoDB volume, including local data. Do not run it on data you need to keep.
-
-## Key files
-
-| File | Purpose |
+| Entry point | Use |
 | --- | --- |
-| `database/mongodb/init.js` | Creates `capo_db`, collections, validators, indexes |
-| `database/mongodb/seed.js` | Inserts fictional test data |
-| `database/mongodb/sample-queries.js` | Menu, bookings, orders, balances, revenue, popular items |
-| `database/mongodb/smoke-test.js` | Tests collections, validators, totals, payment and indexes |
-| `docs/MONGODB-DATA-MODEL.md` | Collection relationships and backend business rules |
-| `docker-compose.yml` | Starts MongoDB 8 locally |
-| `.env.example` | Safe example for local credentials |
+| `http://localhost:3000` | Customer website |
+| `http://localhost:3000/staff.html` | Staff, cashier and administrator sign-in |
+| `http://localhost:3000/api/health` | Application and database health check |
 
-## API integration notes
+## Local setup
 
-- Use the **MongoDB Node.js driver** or **Mongoose**, depending on the team's backend.
-- `ObjectId` fields reference other collections; nested menu modifier groups and order items are embedded.
-- Prices are stored as integer centavos: **₱125.00 = 12500**, not floating-point currency.
-- Validate monetary totals, modifier limits, table capacity, reservation overlaps and user authorization in the API.
-- Do not commit `.env`, real connection strings, customer data or passwords to this public repo.
-- Do not expose a database URI in the frontend; access MongoDB **through the backend API**.
-- For production payments and cross-document atomic updates use MongoDB Atlas or another properly configured **replica set** with transactions.
+Requirements are Node.js 22 or newer, npm, and Docker with Compose. CAPO uses a MongoDB replica set for booking, checkout and payment transactions.
 
-## Status
+```sh
+git clone https://github.com/1erdna/CAPO.git
+cd CAPO
+git switch andrei/capo-integration
+cp .env.example .env
+```
 
-The initial collections, indexes and seed code have been implemented. The team's approved Trello class diagram and API contract should still be checked for field names and requirements before merging `andrei/database` into `main`. GitHub Actions can exercise the scripts against an ephemeral MongoDB container, but no claim of live Atlas deployment is made.
+On Windows PowerShell, use `Copy-Item .env.example .env` for the last line. Edit `.env` and set your own local database password, using its URL-encoded form in `MONGODB_URI` if it contains URI-reserved characters. Set your own `CAPO_ADMIN_EMAIL` and `CAPO_ADMIN_PASSWORD` of at least 12 characters. Use the same database password as an existing Docker volume if reusing it.
+
+```sh
+npm ci
+docker compose up -d --wait
+npm run admin:create
+npm start
+```
+
+The local container creates validators, indexes, and fictional sample records on first startup. The local database port is bound to loopback. To apply schema changes and add any new seed entries to a volume from `andrei/database`, run the following after the container is healthy.
+
+```sh
+docker compose exec -T mongo bash -lc 'mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --file /workspace/database/init.js --file /workspace/database/seed.js'
+```
+
+The application serves the frontend and API from the same origin. Edit `frontend/` and refresh the browser. Restart Node after making backend changes. For a local database process outside Docker, start a MongoDB 7+ replica set, wait for a writable primary, then run the two setup scripts in order with `mongosh`.
+
+## Demonstration walkthrough
+
+1. Select **Order now**, enter a demo name, choose dine-in and pick a table.
+2. Search for Buffalo Wings, add Extra Dip and quantity two. The total should be ₱320.00. Submit and keep the order status open.
+3. Open `/staff.html` in a second tab. Sign in and advance the order through Confirmed, Preparing and Ready. The customer page updates automatically.
+4. Use **Call staff** or **Request bill** from the customer tab. Acknowledge or resolve the request from the staff queue.
+5. Open the bill, record a demo payment and confirm the balance becomes ₱0.00. View the invoice and receipt from the customer page.
+6. Reserve a table from the customer page, then confirm it from the staff dashboard. Try the same table at an overlapping time to see how CAPO handles the conflict.
+7. In the admin dashboard, edit a menu item or generate a QR image for an active table. A scanned QR preselects the table for dine-in.
+
+## Tests
+
+Run against a **disposable, seeded** MongoDB replica set. The tests create fictional customers, orders, bookings and staff accounts. Never point the test suite at a live restaurant database.
+
+```sh
+npx playwright install --with-deps chromium
+CAPO_TEST_MONGODB_URI='mongodb://capo_root:YOUR_TEST_PASSWORD@127.0.0.1:27017/capo_db?authSource=admin&directConnection=true' npm test
+```
+
+In PowerShell, set `$env:CAPO_TEST_MONGODB_URI` separately, then run `npm test`. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` if using an existing compatible Chromium binary. CI runs the original MongoDB smoke tests and sample queries, followed by the API and Chromium browser tests.
+
+## Hosting
+
+1. Provision a MongoDB Atlas cluster and authorize the host's specific egress addresses or private network. Use an Atlas database user scoped to `capo_db`. Add the Atlas URI to the application's secret environment variables.
+2. Run `database/mongodb/init.js` with a database account permitted to create collections, validators and indexes. Run `seed.js` only on a dedicated demonstration database. Run `npm run admin:create` with a private administrator account.
+3. Deploy this repository to a Node.js 22+ web host. Install with `npm ci --omit=dev` and start with `npm start`. Set `NODE_ENV=production`, `HOST=0.0.0.0`, `PUBLIC_ORIGIN=https://your-capo-host`, and the host's assigned `PORT`. If the hosting provider terminates TLS through a reverse proxy, set `TRUST_PROXY_HOPS` to the verified proxy count. The app uses Secure cookies with an HTTPS public origin.
+4. Confirm `/api/health` and run the demonstration walkthrough with fictional data over HTTPS. Check customer tracking, staff authorization, payment labeling, and the host URL encoded in each table QR.
+
+Do not commit `.env`, database URIs containing credentials, or administrator passwords. Payment records and printed documents are for demonstration.
+
+## Project documentation
+
+- [Submission overview and architecture](docs/SUBMISSION.md)
+- [MongoDB data model](docs/MONGODB-DATA-MODEL.md)
+- [Backend API](docs/API.md)
+- [Test plan and results](docs/TEST-REPORT.md)
+- [Trello project board](https://trello.com/b/XpvspKLL)

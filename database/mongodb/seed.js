@@ -33,14 +33,28 @@ const bbq = seeded("menuCategories", { code: "BBQ" }, {
   code: "BBQ", name: "Barbecue", sortOrder: N(3), isActive: true
 });
 
+const signature = seeded("menuCategories", { code: "SIGNATURE" }, {
+  code: "SIGNATURE", name: "Signature Series", sortOrder: N(0), isActive: true, kind: "Drinks"
+});
+for (const [sku, name, description, price] of [
+  ["SIGNATURE-CAPO", "Capo Signature Latte", "House signature drink from the menu mockup.", 19900],
+  ["SIGNATURE-UBE", "Ube Velvet Special", "Iced ube and milk with espresso.", 19900],
+  ["SIGNATURE-MATCHA", "Matcha Cloud Shake", "Creamy matcha served cold.", 21900]
+]) {
+  seeded("menuItems", { sku }, {
+    sku, categoryId: signature._id, name, description, priceCentavos: N(price),
+    isAvailable: true, modifierGroups: [], createdAt: now, updatedAt: now
+  });
+}
+
 seeded("menuItems", { sku: "SILOG-TOCINO" }, {
   sku: "SILOG-TOCINO", categoryId: silog._id, name: "Pork Tocino",
-  description: "Demo item with rice and egg", priceCentavos: N(12500),
+  description: "Sweet cured pork, garlic rice and a fried egg.", priceCentavos: N(12500),
   isAvailable: true, modifierGroups: [], createdAt: now, updatedAt: now
 });
 const buffalo = seeded("menuItems", { sku: "WINGS-BUFFALO" }, {
   sku: "WINGS-BUFFALO", categoryId: wings._id, name: "Buffalo Wings",
-  description: "Demo chicken wings", priceCentavos: N(14000),
+  description: "Buffalo-glazed chicken wings with an optional extra dip.", priceCentavos: N(14000),
   isAvailable: true,
   modifierGroups: [{
     code: "SAUCE", name: "Extra Sauce", minSelect: N(0), maxSelect: N(1),
@@ -50,7 +64,7 @@ const buffalo = seeded("menuItems", { sku: "WINGS-BUFFALO" }, {
 });
 const porkBBQ = seeded("menuItems", { sku: "BBQ-PORK" }, {
   sku: "BBQ-PORK", categoryId: bbq._id, name: "Pork BBQ",
-  description: "Demo barbecue stick", priceCentavos: N(3500),
+  description: "Filipino-style glazed pork barbecue skewer.", priceCentavos: N(3500),
   isAvailable: true, modifierGroups: [], createdAt: now, updatedAt: now
 });
 
@@ -91,9 +105,9 @@ const order = seeded("orders", { orderNumber: "DEMO-0001" }, {
 
 seeded("payments", { transactionReference: "DEMO-PAY-0001" }, {
   orderId: order._id, amountCentavos: N(23000), method: "CASH",
-  status: "PAID", transactionReference: "DEMO-PAY-0001",
+  status: "PAID", mode: "DEMO", transactionReference: "DEMO-PAY-0001",
   paidAt: now, createdAt: now
 });
 
-print("Seed complete: demo customer, 3 tables, 3 categories, 3 menu items, 1 reservation, 1 order, 1 payment.");
+print("Seed complete: demo customer, 3 tables, 4 categories, 6 menu items, 1 reservation, 1 order, 1 payment.");
 print("Demo order = " + order.orderNumber + " | PHP " + order.totals.totalCentavos / 100);

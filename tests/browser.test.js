@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { chromium } from 'playwright';
+import { testServer } from './harness.js';
+
+let server;
+let browser;
+
+before(async () => {
+  server = await testServer();
+  browser = await chromium.launch({
+    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined, headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage'],
+  });
+});
+after(async () => { await browser?.close(); await server?.close(); });
+
+test('UI-01 desktop dine-in, cart edit, checkout, staff queue, and live customer update', async () => {
+  const customer = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const staff = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const errors = [];
+  customer.on('pageerror', error => errors.push(error.message));
+  staff.on('pageerror', error => errors.push(error.message));
+  try {
+    await customer.goto(server.origin);
+    await customer.getByRole('heading', { name: 'CAPO', exact: true }).waitFor();
+    await customer.getByRole('link', { name: 'Order now' }).click();
+    await customer.getByLabel('Your name').fill('Browser Test Customer');
+    await customer.getByRole('button', { name: 'Continue' }).click();
+    await customer.getByRole('radio', { name: /T01/ }).check();
+    await customer.getByRole('button', { name: 'Continue' }).click();
+    await customer.getByRole('searchbox').fill('buffalo');
+    assert.equal(await customer.getByRole('heading', { name: 'Pork Tocino' }).count(), 0);
+    await customer.getByRole('button', { name: 'Customize Buffalo Wings' }).click();
+    await customer.getByLabel(/Extra Dip/).check();
+    await customer.getByLabel('Quantity').fill('2');
+    await customer.getByRole('button', { name: 'Add to cart' }).click();
+    await customer.getByRole('link', { name: /Cart 2/ }).click();
+    await customer.getByText('₱320.00', { exact: true }).first().waitFor();
+    await customer.getByRole('button', { name: 'Edit', exact: true }).click();
+    await customer.getByLabel('Quantity').fill('3');
+    await customer.getByRole('button', { name: 'Update cart' }).click();
+    await customer.getByText('₱480.00', { exact: true }).first().waitFor();
+    await customer.getByRole('button', { name: 'Place order' }).click();
+    await customer.getByRole('heading', { name: 'Order status' }).waitFor();
+    const reference = await customer.locator('main .surface strong').first().textContent();
+    await customer.getByRole('button', { name: 'Call staff' }).click();
+    await customer.getByRole('heading', { name: 'Service requests' }).waitFor();
+    await staff.goto(server.origin + '/staff.html');
+    await staff.getByLabel('Email').fill(server.accounts.ADMIN.email);
+    await staff.getByLabel('Password').fill(server.accounts.ADMIN.password);
+    await staff.getByRole('button', { name: 'Sign in' }).click();
+    const card = staff.locator('article').filter({ hasText: reference });
+    await card.getByRole('button', { name: 'Acknowledge' }).click();
+    await card.getByRole('button', { name: 'Resolve' }).waitFor();
+    await card.getByRole('button', { name: 'Update status' }).click();
+    await customer.getByText('Confirmed', { exact: true }).waitFor({ timeout: 9000 });
+    await card.getByRole('button', { name: 'Update status' }).click();
+    await card.getByText('Preparing', { exact: true }).waitFor();
+    await card.getByRole('button', { name: 'Update status' }).click();
+    await card.getByText('Ready', { exact: true }).waitFor();
+    await card.getByText(/Bill ·/).click();
+    await card.getByRole('button', { name: 'Record demo payment' }).click();
+    await card.getByText(/₱0.00 due/).waitFor();
+    await customer.getByText('Invoice & receipts').click();
+    await customer.getByText(/Balance ₱0.00/).waitFor({ timeout: 12000 });
+    assert.deepEqual(errors, []);
+  } finally { await customer.close(); await staff.close(); }
+});
+
+test('UI-02 mobile reservation form, persistent tracking and usable menu layout', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto(server.origin);
+    await page.getByRole('link', { name: 'Reserve' }).click();
+    await page.getByLabel('Your name').fill('Mobile Test Customer');
+    await page.getByLabel('Mobile number').fill('09123456789');
+    const date = new Date(Date.now() + 8 * 86400000 + 8 * 3600000 + Math.floor(Math.random() * 100000000));
+    await page.getByLabel('Date and time (PHT)').fill(date.toISOString().slice(0, 16));
+    await page.getByLabel('Table', { exact: true }).selectOption({ label: 'T03 · 6 seats' });
+    await page.getByRole('button', { name: 'Request reservation' }).click();
+    await page.getByRole('heading', { name: 'Reservation status' }).waitFor();
+    const code = await page.locator('main .surface strong').first().textContent();
+    assert.match(code, /^RSV-/);
+    await page.reload();
+    await page.getByText(code, { exact: true }).waitFor();
+    await page.getByRole('link', { name: 'Menu', exact: true }).click();
+    await page.getByRole('button', { name: 'Drinks', exact: true }).click();
+    await page.getByRole('heading', { name: 'Matcha Cloud Shake' }).waitFor();
+    await page.locator('.menu-card img').first().evaluate(image => image.decode());
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    await page.getByRole('button', { name: 'Customize Matcha Cloud Shake' }).click();
+    await page.getByRole('button', { name: 'Add to cart' }).click();
+    await page.getByRole('link', { name: /Cart 1/ }).click();
+    await page.getByRole('button', { name: 'Remove' }).click();
+    await page.getByText('Your cart is empty.').waitFor();
+  } finally { await page.close(); }
+});
+
+test('UI-03 admin edits menu availability from the mobile staff dashboard', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto(server.origin + '/staff.html');
+    await page.getByLabel('Email').fill(server.accounts.ADMIN.email);
+    await page.getByLabel('Password').fill(server.accounts.ADMIN.password);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('button', { name: 'Menu items', exact: true }).click();
+    await page.getByRole('button', { name: 'Add menu item' }).click();
+    await page.getByLabel('SKU').fill('BROWSER-' + server.suffix.toUpperCase());
+    await page.getByLabel('Name', { exact: true }).fill('Browser Test Snack');
+    await page.getByLabel('Category', { exact: true }).selectOption({ label: 'Barbecue' });
+    await page.getByLabel('Price (PHP)').fill('74.50');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    const row = page.locator('article').filter({ hasText: 'Browser Test Snack' });
+    await row.getByText(/₱74.50/).waitFor();
+    await row.getByRole('button', { name: 'Disable' }).click();
+    await row.getByText(/Inactive/).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('heading', { name: 'Staff sign in' }).waitFor();
+  } finally { await page.close(); }
+});

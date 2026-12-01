@@ -1,42 +1,34 @@
-name: CAPO MongoDB checks
+name: CAPO MongoDB and application checks
 
 on:
   push:
     branches:
+      - main
       - andrei/database
+      - andrei/capo-integration
   pull_request:
-    paths:
-      - 'database/mongodb/**'
-      - 'docker-compose.yml'
-      - '.github/workflows/mongodb.yml'
 
 jobs:
-  smoke-test:
+  verify:
     runs-on: ubuntu-latest
     env:
-      # Ephemeral test-only password; NOT a production secret.
+      # Ephemeral test-only credentials.
       MONGO_ROOT_PASSWORD: github-actions-demo-only
+      CAPO_TEST_MONGODB_URI: mongodb://capo_root:github-actions-demo-only@127.0.0.1:27017/capo_db?authSource=admin&directConnection=true
     steps:
-      - name: Checkout database branch
-        uses: actions/checkout@v4
-      - name: Start real MongoDB container
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: docker compose up -d --wait --wait-timeout 120
+      - name: Run original MongoDB smoke tests and sample queries
         run: |
-          docker compose up -d
-          for attempt in $(seq 1 60); do
-            if docker compose exec -T mongo sh -lc 'mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval "db.adminCommand({ping:1}).ok"' | grep -q 1; then
-              break
-            fi
-            sleep 2
-          done
-      - name: Confirm database initialization and seed data
-        run: |
-          docker compose exec -T mongo sh -lc 'mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --file /workspace/database/smoke-test.js'
-      - name: Execute sample queries
-        run: |
-          docker compose exec -T mongo sh -lc 'mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --file /workspace/database/sample-queries.js'
-      - name: Print container logs on failure
-        if: failure()
+          docker compose exec -T mongo bash -lc 'mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --file /workspace/database/smoke-test.js --file /workspace/database/sample-queries.js'
+      - run: npm test
+      - if: failure()
         run: docker compose logs --no-color
-      - name: Stop and remove test container
-        if: always()
+      - if: always()
         run: docker compose down -v

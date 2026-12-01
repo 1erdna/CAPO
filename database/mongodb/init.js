@@ -24,7 +24,7 @@ function applyCollection(name, required, properties) {
 applyCollection("users", ["fullName", "email", "passwordHash", "role", "isActive", "createdAt"], {
   fullName: str, email: str, passwordHash: str,
   role: { enum: ["ADMIN", "STAFF", "CASHIER"] },
-  isActive: bool, createdAt: date, updatedAt: date
+  isActive: bool, createdAt: date, updatedAt: date, sessionHash: str, sessionExpiresAt: date
 });
 
 applyCollection("customers", ["fullName", "createdAt"], {
@@ -33,18 +33,19 @@ applyCollection("customers", ["fullName", "createdAt"], {
 });
 
 applyCollection("restaurantTables", ["code", "capacity", "isActive"], {
-  code: str, capacity: positive, isActive: bool
+  code: str, capacity: positive, isActive: bool, bookingVersion: nonnegative
 });
 
 applyCollection("reservations", ["reservationCode", "customerId", "tableId", "startAt", "endAt", "guestCount", "status", "createdAt"], {
   reservationCode: str, customerId: oid, tableId: oid, startAt: date, endAt: date,
   guestCount: positive,
   status: { enum: ["PENDING", "CONFIRMED", "SEATED", "COMPLETED", "CANCELLED", "NO_SHOW"] },
-  notes: { bsonType: "string" }, createdAt: date, updatedAt: date
+  notes: { bsonType: "string" }, createdAt: date, updatedAt: date,
+  submissionKey: str, trackingKey: str
 });
 
 applyCollection("menuCategories", ["code", "name", "sortOrder", "isActive"], {
-  code: str, name: str, sortOrder: nonnegative, isActive: bool
+  code: str, name: str, sortOrder: nonnegative, isActive: bool, kind: { enum: ["Foods", "Drinks", "Add-ons"] }
 });
 
 const modifierOption = {
@@ -99,7 +100,14 @@ applyCollection("orders", ["orderNumber", "orderType", "status", "items", "total
   tableId: { bsonType: ["objectId", "null"] },
   createdByUserId: { bsonType: ["objectId", "null"] },
   items: { bsonType: "array", minItems: 1, items: orderLine },
-  totals, notes: { bsonType: "string" },
+  totals, notes: { bsonType: "string" }, submissionKey: str, trackingKey: str, billingVersion: nonnegative,
+  requests: { bsonType: "array", items: {
+    bsonType: "object", required: ["id", "type", "status", "createdAt"],
+    properties: {
+      id: str, type: { enum: ["ASSISTANCE", "BILL"] },
+      status: { enum: ["PENDING", "ACKNOWLEDGED", "RESOLVED"] }, createdAt: date, updatedAt: date
+    }
+  } },
   createdAt: date, updatedAt: date
 });
 
@@ -107,8 +115,12 @@ applyCollection("payments", ["orderId", "amountCentavos", "method", "status", "c
   orderId: oid, amountCentavos: positive,
   method: { enum: ["CASH", "CARD", "E_WALLET"] },
   status: { enum: ["PENDING", "PAID", "FAILED", "REFUNDED"] },
-  transactionReference: { bsonType: "string" },
+  transactionReference: { bsonType: "string" }, mode: { enum: ["DEMO"] }, recordedByUserId: oid,
   paidAt: { bsonType: ["date", "null"] }, createdAt: date
+});
+
+applyCollection("restaurantSettings", ["url"], {
+  _id: { enum: ["externalDelivery"] }, url: { bsonType: ["string", "null"] }
 });
 
 // Fast lookups and duplicate prevention.
@@ -128,5 +140,12 @@ capoDB.payments.createIndex(
   { transactionReference: 1 },
   { unique: true, partialFilterExpression: { transactionReference: { $type: "string" } }, name: "uniq_payment_reference" }
 );
+
+for (const name of ["orders", "reservations"]) {
+  capoDB.getCollection(name).createIndex({ submissionKey: 1 }, {
+    unique: true, partialFilterExpression: { submissionKey: { $type: "string" } }, name: "uniq_submission_key"
+  });
+}
+capoDB.users.createIndex({ sessionHash: 1 }, { sparse: true, name: "staff_session" });
 
 print("CAPO MongoDB schema and indexes ready in database: " + capoDB.getName());

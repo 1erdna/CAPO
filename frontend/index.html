@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#211610">
+  <meta name="description" content="Browse the CAPO Restobar menu, order for dine-in or pickup, and reserve a table.">
+  <title>CAPO Restobar</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/customer.js"></script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <a class="brand" href="#home" aria-label="CAPO Restobar home">CAPO<span>RESTOBAR</span></a>
+    <nav aria-label="Main navigation">
+      <a href="#menu">Menu</a>
+      <a href="#reserve">Reserve</a>
+      <a href="#track">Track</a>
+      <a class="cart-link" href="#checkout">Cart <span id="cart-count">0</span></a>
+    </nav>
+  </header>
+  <main id="content" tabindex="-1">
+    <section class="hero" id="home">
+      <div class="hero-inner">
+        <p class="eyebrow hero-kicker">Cagayan de Oro</p>
+        <h1>CAPO</h1>
+        <div class="hero-brand">RESTOBAR</div>
+        <p class="hero-tagline">Good food. Better vibes.</p>
+        <div class="row center">
+          <a class="button primary" href="#order">Order now <span aria-hidden="true">→</span></a>
+          <a class="button subtle" href="#menu">View menu</a>
+        </div>
+      </div>
+      <a class="staff-link" href="/staff.html">Staff sign in</a>
+    </section>
+    <div id="app" hidden></div>
+  </main>
+  <dialog id="item-dialog" aria-label="Customize menu item"></dialog>
+  <div id="notice" role="status" aria-live="polite"></div>
+</body>
+</html>
