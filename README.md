@@ -49,6 +49,8 @@ The application serves the frontend and API from the same origin. Edit `frontend
 
 For a QR scan on a separate phone, set `PUBLIC_ORIGIN` to an address the phone can reach. A QR code with `localhost` refers to the device scanning it.
 
+To show a dish photo on the guest menu, go to **Menu items** in the staff dashboard, add or edit an item, choose a JPEG, PNG, or WebP under **Photo**, and save. CAPO resizes and stores the photo in MongoDB. Removing the photo displays the text description again.
+
 ## Tests
 
 Run against a **disposable, seeded** MongoDB replica set. The tests create fictional customers, orders, bookings and staff accounts. Never point the test suite at a live restaurant database.

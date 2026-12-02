@@ -5,7 +5,8 @@ All routes are relative to `/api`. Requests with bodies use JSON. Amounts are in
 | Method and path | Access | Behavior |
 | --- | --- | --- |
 | `GET /health` | Public | Pings MongoDB |
-| `GET /menu` | Public | Active categories, available items, modifier options, optional delivery URL |
+| `GET /menu` | Public | Active categories, available items, modifier options, optional photo and delivery URLs |
+| `GET /menu/items/:id/photo/:revision` | Public | JPEG for an available item in an active category |
 | `GET /tables` | Public | Active table codes and capacities |
 | `GET /live/menu` | Public | Event stream for menu changes. Fetch `/menu` on an event |
 | `GET /live/operations` | Admin, Staff, Cashier | Event stream for queue updates. Fetch `/operations` on an event |
@@ -23,6 +24,7 @@ All routes are relative to `/api`. Requests with bodies use JSON. Amounts are in
 | `PATCH /operations/reservations/:id/status` | Admin, Staff | Changes reservation status using `{status}` |
 | `POST /operations/orders/:id/payments` | Admin, Cashier | Records the outstanding balance as a demo `CASH`, `CARD` or `E_WALLET` payment |
 | `GET /admin/catalog` | Admin | Catalog, tables, safe staff profiles and delivery settings |
+| `GET /admin/items/:id/photo/:revision` | Admin | Preview a saved photo, including photos for inactive items |
 | `POST /admin/{categories,items,tables}` | Admin | Creates a validated record |
 | `PUT /admin/{categories,items,tables}/:id` | Admin | Edits a record |
 | `DELETE /admin/{categories,items,tables}/:id` | Admin | Disables a record while retaining history |
@@ -30,6 +32,8 @@ All routes are relative to `/api`. Requests with bodies use JSON. Amounts are in
 | `POST /admin/users` | Admin | Creates account with `fullName`, `email`, `password` and `role` |
 | `PATCH /admin/users/:id` | Admin | Activates/deactivates another user with `{isActive}` and invalidates their session |
 | `PUT /admin/delivery` | Admin | Sets an HTTPS `deliveryUrl`; an empty string hides the link |
+
+For menu item writes, `photo` accepts a base64-encoded JPEG of up to 256 KB. Omit it on edit to keep the current photo or send `null` to remove it. The staff editor resizes and converts JPEG, PNG, and WebP files before submitting. Catalog responses carry `photoUrl` when a photo is attached.
 
 A guest tracking request supplies `X-Tracking-Key` as a header. The API returns the key only on a successful initial submission or retry using the same idempotency key. Staff authenticate using an HttpOnly, SameSite cookie. The database stores a hash of the token and its expiry.
 

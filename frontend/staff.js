@@ -22,6 +22,30 @@ const canRecordPayment = () => ['ADMIN', 'CASHIER'].includes(user.role);
 const shell = content => `<section class="shell">${content}</section>`;
 const activeOrder = row => !['CANCELLED', 'COMPLETED'].includes(row.status) ||
   (row.status === 'COMPLETED' && row.bill.balanceCentavos > 0);
+const photoTypes = ['image/jpeg', 'image/png', 'image/webp'];
+
+async function prepareMenuPhoto(file) {
+  if (!photoTypes.includes(file.type) || file.size > 12 * 1024 * 1024) {
+    throw new Error('Choose a JPEG, PNG, or WebP photo up to 12 MB.');
+  }
+  const image = await createImageBitmap(file).catch(() => {
+    throw new Error('This photo could not be opened. Choose another image.');
+  });
+  const canvas = document.createElement('canvas');
+  const scale = Math.min(1, 960 / Math.max(image.width, image.height));
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  const context = canvas.getContext('2d', { alpha: false });
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  image.close();
+  for (const quality of [0.82, 0.65, 0.48]) {
+    const encoded = canvas.toDataURL('image/jpeg', quality).split(',')[1];
+    if (encoded && encoded.length <= 4 * Math.floor(256 * 1024 / 3)) return encoded;
+  }
+  throw new Error('This photo is too large after resizing. Choose a smaller image.');
+}
 
 function renderLogin() {
   liveOperations?.close();
@@ -193,6 +217,13 @@ function editRecord(row = {}) {
       `<label>Price (PHP)<input required name="price" type="number" min="0.01" max="10000" step="0.01"
         value="${row.priceCentavos ? row.priceCentavos / 100 : ''}"></label>
         <label class="span">Description<textarea name="description" maxlength="350">${h(row.description)}</textarea></label>
+        <div class="span stack">
+          ${row.photoUrl ? `<img class="editor-photo" src="${h(row.photoUrl)}" alt="Current menu photo">
+            <label class="choice"><input type="checkbox" name="removePhoto"> Remove current photo</label>` : ''}
+          <label>Photo (optional)<input type="file" name="photoFile" accept="${photoTypes.join(',')}"
+            aria-describedby="menu-photo-help"></label>
+          <small id="menu-photo-help">JPEG, PNG, or WebP up to 12 MB. A photo takes the place of the description on the guest menu.</small>
+        </div>
         <details class="span"><summary>Modifier groups</summary><label>Modifier groups (JSON)
           <textarea name="modifierGroups" rows="7" spellcheck="false" placeholder="${h(JSON.stringify(example, null, 2))}">${h(JSON.stringify(row.modifierGroups ?? [], null, 2))}</textarea></label>
           <p class="muted">Use integer centavos for option prices. The existing wings item provides an example.</p></details>` +
@@ -229,6 +260,11 @@ document.addEventListener('submit', event => {
         try { data.modifierGroups = JSON.parse(data.modifierGroups); }
         catch { throw new Error('Modifier groups need valid JSON.'); }
         data.isAvailable = data.isAvailable === 'on';
+        const { photoFile, removePhoto } = data;
+        delete data.photoFile;
+        delete data.removePhoto;
+        if (photoFile?.name) data.photo = await prepareMenuPhoto(photoFile);
+        else if (removePhoto === 'on') data.photo = null;
       }
       if (resource === 'categories') data.sortOrder = Number(data.sortOrder);
       if (resource === 'tables') data.capacity = Number(data.capacity);

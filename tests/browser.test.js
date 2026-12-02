@@ -111,7 +111,7 @@ test('UI-02 mobile reservation form, persistent tracking and usable menu layout'
   } finally { await page.close(); }
 });
 
-test('UI-03 menu price and availability edits reach an open mobile guest menu', async () => {
+test('UI-03 price, photos, and availability update an open mobile guest menu', async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const guest = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true });
   try {
@@ -128,19 +128,48 @@ test('UI-03 menu price and availability edits reach an open mobile guest menu', 
     await page.getByLabel('Name', { exact: true }).fill('Browser Test Snack');
     await page.getByLabel('Category', { exact: true }).selectOption({ label: 'Barbecue' });
     await page.getByLabel('Price (PHP)').fill('74.50');
+    await page.getByLabel('Description').fill('Text description for the browser test.');
+    const upload = async (name, color) => {
+      const png = new PNG({ width: 8, height: 8 });
+      png.data.fill(Buffer.from(color));
+      await page.getByLabel('Photo (optional)').setInputFiles({ name, mimeType: 'image/png', buffer: PNG.sync.write(png) });
+    };
+    await upload('snack.png', [30, 80, 140, 255]);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     const row = page.locator('article').filter({ hasText: 'Browser Test Snack' });
     await row.getByText(/₱74.50/).waitFor();
     const menuCard = guest.locator('.menu-card').filter({ hasText: 'Browser Test Snack' });
     await menuCard.getByText('₱74.50', { exact: true }).waitFor({ timeout: 4000 });
+    const guestPhoto = menuCard.getByRole('img');
+    await guestPhoto.evaluate(image => image.decode());
+    const originalPhoto = await guestPhoto.getAttribute('src');
+    assert.equal(await menuCard.getByText('Text description for the browser test.').count(), 0);
     await row.getByRole('button', { name: 'Edit', exact: true }).click();
+    const adminPhoto = page.getByRole('img', { name: 'Current menu photo' });
+    await adminPhoto.evaluate(image => image.decode());
+    assert.equal((await guest.request.get(new URL(await adminPhoto.getAttribute('src'), server.origin).href)).status(), 401);
     await page.getByLabel('Price (PHP)').fill('81.00');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await menuCard.getByText('₱81.00', { exact: true }).waitFor({ timeout: 4000 });
+    assert.equal(await guestPhoto.getAttribute('src'), originalPhoto);
+    await row.getByRole('button', { name: 'Edit', exact: true }).click();
+    await upload('replacement.png', [160, 90, 20, 255]);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await guest.waitForFunction(previous => {
+      const photo = [...document.querySelectorAll('.menu-item-photo')].find(image => image.alt === 'Text description for the browser test.');
+      return photo?.getAttribute('src') && photo.getAttribute('src') !== previous;
+    }, originalPhoto, { timeout: 4000 });
+    await guestPhoto.evaluate(image => image.decode());
+    assert.equal((await guest.request.get(new URL(originalPhoto, server.origin).href)).status(), 404);
+    await row.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByLabel('Remove current photo').check();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await menuCard.getByText('Text description for the browser test.').waitFor({ timeout: 4000 });
+    assert.equal(await guestPhoto.count(), 0);
     await row.getByRole('button', { name: 'Disable' }).click();
     await row.getByText(/Inactive/).waitFor();
     await menuCard.waitFor({ state: 'hidden', timeout: 4000 });
-    assert.ok((await guest.evaluate(() => window.capoEvents.events)).length >= 3);
+    assert.ok((await guest.evaluate(() => window.capoEvents.events)).length >= 5);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
     await page.getByRole('button', { name: 'Sign out' }).click();
     await page.getByRole('heading', { name: 'Staff sign in' }).waitFor();

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ObjectId } from 'mongodb';
+import { createHash } from 'node:crypto';
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -21,6 +22,16 @@ export const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 const customer = z.object({ fullName: text(), phone: optional(40) });
 const money = integer(0, 1000000);
 const date = z.iso.datetime({ offset: true }).transform(value => new Date(value));
+const maxMenuPhotoBytes = 256 * 1024;
+const menuPhoto = z.base64().max(4 * Math.ceil(maxMenuPhotoBytes / 3)).transform((value, ctx) => {
+  const bytes = Buffer.from(value, 'base64');
+  if (bytes.length > maxMenuPhotoBytes || bytes.length < 5 ||
+      bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff || bytes.readUInt16BE(bytes.length - 2) !== 0xffd9) {
+    ctx.addIssue({ code: 'custom', message: 'Upload a JPEG photo no larger than 256 KB after resizing.' });
+    return z.NEVER;
+  }
+  return { bytes, revision: createHash('sha256').update(bytes).digest('hex') };
+});
 
 const option = z.object({ code, name: text(), priceDeltaCentavos: money, isAvailable: z.boolean().default(true) });
 const groups = z.array(z.object({
@@ -64,7 +75,7 @@ export const schemas = {
   category: z.object({ code, name: text(), kind: z.enum(['Foods', 'Drinks', 'Add-ons']).default('Foods'), sortOrder: integer(0, 1000), isActive: z.boolean() }),
   menuItem: z.object({
     sku: code, categoryId: objectId, name: text(), description: optional(350),
-    priceCentavos: integer(1, 1000000), isAvailable: z.boolean(), modifierGroups: groups,
+    priceCentavos: integer(1, 1000000), isAvailable: z.boolean(), modifierGroups: groups, photo: menuPhoto.nullish(),
   }),
   table: z.object({ code, capacity: integer(1, 30), isActive: z.boolean() }),
 };

@@ -19,6 +19,14 @@ const noSecrets = ({ trackingKey: _trackingKey, submissionKey: _submissionKey, .
 const userProjection = { fullName: 1, email: 1, role: 1, isActive: 1 };
 const safeTable = ({ _id, code, capacity, isActive }) => ({ _id, code, capacity, isActive });
 const roleAccounts = ['ADMIN', 'STAFF', 'CASHIER'];
+const menuItemProjection = { 'photo.bytes': 0 };
+const itemJson = express.json({ limit: '400kb' });
+const standardJson = express.json({ limit: '48kb' });
+
+function catalogItem({ photo, ...item }, root = '/api/menu/items') {
+  if (photo?.revision) item.photoUrl = `${root}/${item._id}/photo/${photo.revision}`;
+  return item;
+}
 
 export function buildApp(client, db, config = {}) {
   const app = express();
@@ -36,7 +44,10 @@ export function buildApp(client, db, config = {}) {
     }
     next();
   });
-  api.use(express.json({ limit: '48kb' }));
+  api.use((req, res, next) => {
+    if (['POST', 'PUT'].includes(req.method) && /^\/admin\/items(?:\/[^/]+)?\/?$/i.test(req.path)) return next();
+    return standardJson(req, res, next);
+  });
 
   const orders = db.collection('orders');
   const reservations = db.collection('reservations');
@@ -69,6 +80,18 @@ export function buildApp(client, db, config = {}) {
       status: order.status, items: order.items, requests: order.requests ?? [], bill: invoice };
   }
 
+  function sendMenuPhoto(filters, publicMenu = false) {
+    return async (req, res) => {
+      const item = await menuItems.findOne({ _id: id(req), 'photo.revision': req.params.revision, ...filters },
+        { projection: { 'photo.bytes': 1, categoryId: 1 } });
+      requireThat(item?.photo?.bytes, 404, 'Menu photo not found.');
+      if (publicMenu) {
+        requireThat(await categories.findOne({ _id: item.categoryId, ...active }), 404, 'Menu photo not found.');
+      }
+      res.type('jpeg').send(Buffer.from(item.photo.bytes.value()));
+    };
+  }
+
   api.get('/health', async (req, res) => {
     await db.command({ ping: 1 });
     res.json({ status: 'ok' });
@@ -78,9 +101,10 @@ export function buildApp(client, db, config = {}) {
   api.get('/menu', async (req, res) => {
     const groups = await categories.find(active).sort({ sortOrder: 1, name: 1 }).toArray();
     const items = await menuItems.find({ categoryId: { $in: groups.map(group => group._id) },
-      isAvailable: true }).sort({ name: 1 }).toArray();
-    res.json({ categories: groups, items, deliveryUrl: await getDeliveryUrl() });
+      isAvailable: true }, { projection: menuItemProjection }).sort({ name: 1 }).toArray();
+    res.json({ categories: groups, items: items.map(item => catalogItem(item)), deliveryUrl: await getDeliveryUrl() });
   });
+  api.get('/menu/items/:id/photo/:revision', sendMenuPhoto({ isAvailable: true }, true));
   api.get('/tables', async (req, res) => res.json((await tables.find(active).sort({ code: 1 }).toArray()).map(safeTable)));
   api.post('/orders', guestWriteLimit, async (req, res) => {
     const order = await makeOrder(db, client, schemas.order.parse(req.body), key(req));
@@ -179,12 +203,15 @@ export function buildApp(client, db, config = {}) {
   });
 
   const admin = staff('ADMIN');
+  const adminItem = item => catalogItem(item, '/api/admin/items');
+  api.get('/admin/items/:id/photo/:revision', admin, sendMenuPhoto({}));
   api.get('/admin/catalog', admin, async (req, res) => {
     const [allCategories, allItems, allTables, allUsers] = await Promise.all([
-      categories.find().sort({ sortOrder: 1 }).toArray(), menuItems.find().sort({ name: 1 }).toArray(),
+      categories.find().sort({ sortOrder: 1 }).toArray(),
+      menuItems.find({}, { projection: menuItemProjection }).sort({ name: 1 }).toArray(),
       tables.find().sort({ code: 1 }).toArray(), users.find({}, { projection: userProjection }).sort({ email: 1 }).toArray(),
     ]);
-    res.json({ categories: allCategories, items: allItems, tables: allTables.map(safeTable), users: allUsers, deliveryUrl: await getDeliveryUrl() });
+    res.json({ categories: allCategories, items: allItems.map(adminItem), tables: allTables.map(safeTable), users: allUsers, deliveryUrl: await getDeliveryUrl() });
   });
   api.put('/admin/delivery', admin, async (req, res) => {
     const { deliveryUrl } = schemas.delivery.parse(req.body);
@@ -195,6 +222,7 @@ export function buildApp(client, db, config = {}) {
   for (const [path, collection, schema] of [
     ['categories', categories, schemas.category], ['items', menuItems, schemas.menuItem], ['tables', tables, schemas.table],
   ]) {
+    const writeHandlers = path === 'items' ? [admin, itemJson] : [admin];
     const publishCatalogChange = () => live.publish(path === 'tables' ? 'operations' : 'menu');
     async function catalogRecord(req) {
       const doc = schema.parse(req.body);
@@ -204,19 +232,20 @@ export function buildApp(client, db, config = {}) {
       }
       return doc;
     }
-    api.post('/admin/' + path, admin, async (req, res) => {
+    api.post('/admin/' + path, ...writeHandlers, async (req, res) => {
       const doc = await catalogRecord(req);
       if (path === 'items') doc.createdAt = doc.updatedAt;
       await collection.insertOne(doc);
       publishCatalogChange();
-      res.status(201).json(doc);
+      res.status(201).json(path === 'items' ? adminItem(doc) : doc);
     });
-    api.put('/admin/' + path + '/:id', admin, async (req, res) => {
+    api.put('/admin/' + path + '/:id', ...writeHandlers, async (req, res) => {
       const doc = await collection.findOneAndUpdate({ _id: id(req) },
-        { $set: await catalogRecord(req) }, { returnDocument: 'after' });
+        { $set: await catalogRecord(req) }, { returnDocument: 'after',
+          projection: path === 'items' ? menuItemProjection : undefined });
       requireThat(doc, 404, 'Record not found.');
       publishCatalogChange();
-      res.json(doc);
+      res.json(path === 'items' ? adminItem(doc) : doc);
     });
     api.delete('/admin/' + path + '/:id', admin, async (req, res) => {
       const flag = path === 'items' ? 'isAvailable' : 'isActive';

@@ -124,7 +124,8 @@ function updateMenu() {
       <div class="menu-grid">${items.map(item => `
         <article class="menu-card">
           <h3>${h(item.name)}</h3>
-          ${item.description ? `<p>${h(item.description)}</p>` : ''}
+          ${item.photoUrl ? `<img class="menu-item-photo" src="${h(item.photoUrl)}" alt="${h(item.description || item.name)}" loading="lazy">`
+            : item.description ? `<p>${h(item.description)}</p>` : ''}
           <div class="menu-card-actions">
             <strong>${money(item.priceCentavos)}</strong>
             <button type="button" data-item="${h(item._id)}" aria-label="Customize ${h(item.name)}" class="round">+</button>
@@ -159,7 +160,8 @@ function openItem(id, index = -1) {
   const line = cart[index];
   itemDialog.innerHTML = `<form id="item-form" class="stack" data-item-id="${h(id)}">
     <div class="split"><h2>${h(item.name)}</h2><button type="button" class="subtle small" data-close aria-label="Close customization">×</button></div>
-    <p class="muted">${h(item.description)} · ${money(item.priceCentavos)}</p>
+    ${item.photoUrl ? `<img class="menu-item-photo" src="${h(item.photoUrl)}" alt="${h(item.description || item.name)}">` : ''}
+    <p class="muted">${!item.photoUrl && item.description ? h(item.description) + ' · ' : ''}${money(item.priceCentavos)}</p>
     ${item.modifierGroups.map(group => `<fieldset><legend>${h(group.name)}</legend>
       <small class="muted">${group.minSelect ? 'Choose at least ' + group.minSelect + ' · ' : 'Optional · '}Up to ${group.maxSelect}</small>
       ${group.options.filter(option => option.isAvailable).map(option => `

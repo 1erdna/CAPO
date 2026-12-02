@@ -33,7 +33,7 @@ export async function makeOrder(db, client, input, submissionKey) {
     }
     const catalog = await db.collection('menuItems').find({
       _id: { $in: input.items.map(item => item.menuItemId) }, isAvailable: true,
-    }, options).toArray();
+    }, { ...options, projection: { photo: 0 } }).toArray();
     const categories = await db.collection('menuCategories').find({
       _id: { $in: catalog.map(item => item.categoryId) }, isActive: true,
     }, options).toArray();
