@@ -5,10 +5,13 @@ const editor = document.querySelector('#editor');
 const logout = document.querySelector('#logout');
 const sections = { items: 'Menu items', categories: 'Categories', tables: 'Tables', users: 'Staff accounts', settings: 'Delivery link' };
 const labels = { items: 'menu item', categories: 'category', tables: 'table', users: 'staff account' };
+const menuKinds = ['Foods', 'Drinks', 'Add-ons'];
+const uncategorized = 'uncategorized';
 let user;
 let tab = 'operations';
 let catalog;
 let orderFilter = 'OPEN';
+let menuCategoryFilter = '';
 let snapshot = '';
 let generation = 0;
 let liveOperations;
@@ -144,6 +147,41 @@ function renderOperations(data) {
   }
 }
 
+function catalogRow(row) {
+  const available = row.isAvailable ?? row.isActive;
+  return `<article class="surface split"><div><strong>${h(row.name ?? row.fullName ?? row.code)}</strong>
+    <p class="muted">${tab === 'items' ? h(row.sku) + ' · ' + money(row.priceCentavos) :
+      tab === 'tables' ? row.capacity + ' seats' : tab === 'users' ? h(row.email) + ' · ' + title(row.role) : h(row.code)}
+      · ${available ? 'Active' : 'Inactive'}</p></div>
+    <div class="row">${tab === 'users'
+      ? (row.email !== user.email ? `<button class="small subtle" data-user="${h(row._id)}" data-active="${!available}">${available ? 'Deactivate' : 'Activate'}</button>` : '')
+      : `<button class="small subtle" data-edit="${h(row._id)}">Edit</button>
+        ${available ? `<button class="small subtle" data-disable="${h(row._id)}">Disable</button>` : ''}
+        ${tab === 'tables' && available ? `<a class="button small subtle" target="_blank" rel="noopener noreferrer"
+          href="/api/admin/tables/${h(row._id)}/qr">Table QR</a>` : ''}`}</div></article>`;
+}
+
+function menuItemGroups() {
+  const categories = [...catalog.categories].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+  const groups = new Map(categories.map(category => [category._id, { ...category, items: [] }]));
+  const other = { _id: uncategorized, name: 'Uncategorized', items: [] };
+  for (const item of catalog.items) (groups.get(item.categoryId) ?? other).items.push(item);
+  if (other.items.length) groups.set(uncategorized, other);
+  return [...groups.values()];
+}
+
+function renderMenuGroups(groups) {
+  const categoryMarkup = group => `<section class="stack staff-menu-group" aria-label="${h(group.name)}">
+    <h4>${h(group.name)}</h4>${group.items.map(catalogRow).join('')}</section>`;
+  const visible = groups.filter(group => group.items.length && (!menuCategoryFilter || group._id === menuCategoryFilter));
+  if (!visible.length) return `<p class="empty">${menuCategoryFilter ? 'No menu items in this category.' : 'No menu items yet.'}</p>`;
+  return menuKinds.map(kind => {
+    const categories = visible.filter(group => group._id !== uncategorized && (group.kind ?? 'Foods') === kind);
+    return categories.length ? `<section class="stack staff-menu-section" aria-label="${kind}">
+      <h3>${kind}</h3>${categories.map(categoryMarkup).join('')}</section>` : '';
+  }).join('') + visible.filter(group => group._id === uncategorized).map(categoryMarkup).join('');
+}
+
 function renderCatalog() {
   const panel = document.querySelector('#staff-panel');
   if (tab === 'settings') {
@@ -154,21 +192,21 @@ function renderCatalog() {
       <button class="primary" type="submit">Save delivery link</button></form>`;
     return;
   }
-  panel.innerHTML = `<div class="stack"><div class="split"><h2>${sections[tab]}</h2>
-    <button class="primary" data-create>Add ${labels[tab]}</button></div>
-    ${catalog[tab].map(row => {
-      const available = row.isAvailable ?? row.isActive;
-      return `<article class="surface split"><div><strong>${h(row.name ?? row.fullName ?? row.code)}</strong>
-        <p class="muted">${tab === 'items' ? h(row.sku) + ' · ' + money(row.priceCentavos) :
-          tab === 'tables' ? row.capacity + ' seats' : tab === 'users' ? h(row.email) + ' · ' + title(row.role) : h(row.code)}
-          · ${available ? 'Active' : 'Inactive'}</p></div>
-        <div class="row">${tab === 'users'
-          ? (row.email !== user.email ? `<button class="small subtle" data-user="${h(row._id)}" data-active="${!available}">${available ? 'Deactivate' : 'Activate'}</button>` : '')
-          : `<button class="small subtle" data-edit="${h(row._id)}">Edit</button>
-            ${available ? `<button class="small subtle" data-disable="${h(row._id)}">Disable</button>` : ''}
-            ${tab === 'tables' && available ? `<a class="button small subtle" target="_blank" rel="noopener noreferrer"
-              href="/api/admin/tables/${h(row._id)}/qr">Table QR</a>` : ''}`}</div></article>`;
-    }).join('') || '<p class="empty">No records yet.</p>'}</div>`;
+  const heading = `<div class="split"><h2>${sections[tab]}</h2>
+    <button class="primary" data-create>Add ${labels[tab]}</button></div>`;
+  if (tab === 'items') {
+    const groups = menuItemGroups();
+    if (!groups.some(group => group._id === menuCategoryFilter)) menuCategoryFilter = '';
+    panel.innerHTML = `<div class="stack">${heading}
+      <label class="staff-menu-filter">Filter by category<select id="menu-category-filter">
+        ${option('', 'All categories', menuCategoryFilter)}
+        ${groups.map(group => option(group._id, group.name, menuCategoryFilter)).join('')}
+      </select></label>
+      <div class="stack" id="staff-menu-results">${renderMenuGroups(groups)}</div></div>`;
+    return;
+  }
+  panel.innerHTML = `<div class="stack">${heading}
+    ${catalog[tab].map(catalogRow).join('') || '<p class="empty">No records yet.</p>'}</div>`;
 }
 
 async function refresh(force = false) {
@@ -209,7 +247,7 @@ function editRecord(row = {}) {
   const controls = {
     categories: common + input('Name', 'name', 'text', 'required maxlength="120"') +
       input('Sort order', 'sortOrder', 'number', 'min="0" max="1000" placeholder="0"') +
-      `<label>Section<select name="kind">${['Foods', 'Drinks', 'Add-ons'].map(kind => option(kind, kind, row.kind)).join('')}</select></label>` + active,
+      `<label>Section<select name="kind">${menuKinds.map(kind => option(kind, kind, row.kind)).join('')}</select></label>` + active,
     tables: common + input('Capacity', 'capacity', 'number', 'required min="1" max="30"') + active,
     items: input('SKU', 'sku', 'text', 'required maxlength="40"') + input('Name', 'name', 'text', 'required maxlength="120"') +
       `<label><span id="item-category-label">Category</span><select aria-labelledby="item-category-label" name="categoryId" required><option value="">Choose a category</option>${catalog.categories.map(cat =>
@@ -295,7 +333,10 @@ document.addEventListener('click', event => {
   });
   if (data.tab) { tab = data.tab; renderShell(); void refresh(true); }
   if (data.close !== undefined) editor.close();
-  if (data.create !== undefined) editRecord();
+  if (data.create !== undefined) {
+    const categoryId = menuCategoryFilter !== uncategorized ? menuCategoryFilter : '';
+    editRecord(tab === 'items' ? { categoryId } : undefined);
+  }
   if (data.edit) editRecord(catalog[tab].find(row => row._id === data.edit));
   if (data.resolve) void busy(button, async () => {
     await api('/operations/orders/' + data.order + '/requests/' + data.resolve, { method: 'PATCH', body: { status: data.next } });
@@ -314,6 +355,11 @@ document.addEventListener('click', event => {
 });
 
 document.addEventListener('change', event => {
+  if (event.target.id === 'menu-category-filter') {
+    menuCategoryFilter = event.target.value;
+    document.querySelector('#staff-menu-results').innerHTML = renderMenuGroups(menuItemGroups());
+    return;
+  }
   if (event.target.id !== 'order-filter') return;
   orderFilter = event.target.value;
   void refresh(true);

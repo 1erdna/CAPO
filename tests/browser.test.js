@@ -123,7 +123,15 @@ test('UI-03 price, photos, and availability update an open mobile guest menu', a
     await page.getByLabel('Password').fill(server.accounts.ADMIN.password);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await page.getByRole('button', { name: 'Menu items', exact: true }).click();
+    const foods = page.getByRole('region', { name: 'Foods', exact: true });
+    const barbecue = foods.getByRole('region', { name: 'Barbecue', exact: true });
+    const drinks = page.getByRole('region', { name: 'Drinks', exact: true });
+    await drinks.getByRole('region', { name: 'Signature Series', exact: true }).getByText('Capo Signature Latte').waitFor();
+    const categoryFilter = page.getByLabel('Filter by category');
+    const barbecueId = await categoryFilter.selectOption({ label: 'Barbecue' });
+    await drinks.waitFor({ state: 'hidden' });
     await page.getByRole('button', { name: 'Add menu item' }).click();
+    assert.equal(await page.getByLabel('Category', { exact: true }).inputValue(), barbecueId[0]);
     await page.getByLabel('SKU').fill('BROWSER-' + server.suffix.toUpperCase());
     await page.getByLabel('Name', { exact: true }).fill('Browser Test Snack');
     await page.getByLabel('Category', { exact: true }).selectOption({ label: 'Barbecue' });
@@ -136,7 +144,7 @@ test('UI-03 price, photos, and availability update an open mobile guest menu', a
     };
     await upload('snack.png', [30, 80, 140, 255]);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    const row = page.locator('article').filter({ hasText: 'Browser Test Snack' });
+    const row = barbecue.locator('article').filter({ hasText: 'Browser Test Snack' });
     await row.getByText(/₱74.50/).waitFor();
     const menuCard = guest.locator('.menu-card').filter({ hasText: 'Browser Test Snack' });
     await menuCard.getByText('₱74.50', { exact: true }).waitFor({ timeout: 4000 });
@@ -169,6 +177,9 @@ test('UI-03 price, photos, and availability update an open mobile guest menu', a
     await row.getByRole('button', { name: 'Disable' }).click();
     await row.getByText(/Inactive/).waitFor();
     await menuCard.waitFor({ state: 'hidden', timeout: 4000 });
+    assert.equal(await categoryFilter.inputValue(), barbecueId[0]);
+    await categoryFilter.selectOption({ label: 'All categories' });
+    await drinks.waitFor();
     assert.ok((await guest.evaluate(() => window.capoEvents.events)).length >= 5);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
     await page.getByRole('button', { name: 'Sign out' }).click();

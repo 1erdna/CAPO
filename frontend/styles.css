@@ -176,6 +176,12 @@ fieldset legend { padding: 0 .35rem; }
 .editor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
 .editor-grid .span { grid-column: 1 / -1; }
 .staff-profile { color: var(--muted); margin-block: .55rem 1rem; }
+.staff-menu-filter { width: min(100%, 18rem); }
+.staff-menu-section h3 { color: var(--gold); font-size: .8rem; letter-spacing: .1em; text-transform: uppercase;
+  padding-bottom: .5rem; border-bottom: 1px solid var(--line); }
+.staff-menu-group { gap: .5rem; }
+.staff-menu-group h4 { margin: 0; font-size: .95rem; }
+.staff-menu-group article { padding: .7rem .85rem; }
 @media (max-width: 650px) {
   .operations-grid, .editor-grid, .featured-menu { grid-template-columns: 1fr; }
   .home-shell { width: calc(100% - 2rem); }
