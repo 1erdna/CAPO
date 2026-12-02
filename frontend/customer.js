@@ -42,6 +42,13 @@ const dineInTable = () => orderSetup.orderType === 'DINE_IN'
 const trackUrl = entry => '#track/' + entry.type + '/' + entry.code + '/' + entry.trackingKey;
 const trackingHeaders = entry => ({ 'X-Tracking-Key': entry.trackingKey });
 
+function deliveryLink(url) {
+  if (!url) return '';
+  const host = URL.parse(url)?.hostname;
+  const label = host === 'taximaxim.com' || host?.endsWith('.taximaxim.com') ? 'Book Maxim delivery' : 'Book delivery';
+  return `<a class="button subtle" href="${h(url)}" target="_blank" rel="noopener noreferrer">${label} <span aria-hidden="true">↗</span></a>`;
+}
+
 function addTracking(type, result) {
   const entry = { type, code: result.orderNumber ?? result.reservationCode, trackingKey: result.trackingKey };
   history = [entry, ...history.filter(old => old.code !== entry.code)].slice(0, 15);
@@ -66,9 +73,9 @@ function renderSetup() {
     <form id="setup-form" class="stack">
       <label class="choice"><input type="radio" name="orderType" value="DINE_IN" ${checked(orderSetup.orderType === 'DINE_IN')}> <span>Dine in</span></label>
       <label class="choice"><input type="radio" name="orderType" value="TAKEOUT" ${checked(orderSetup.orderType === 'TAKEOUT')}> <span>Pickup</span></label>
+      ${deliveryLink(catalog.deliveryUrl)}
       <label>Your name<input name="fullName" autocomplete="name" required maxlength="120" value="${h(orderSetup.fullName)}" placeholder="Enter your full name"></label>
       <label>Mobile number (optional)<input name="phone" autocomplete="tel" type="tel" maxlength="40" value="${h(orderSetup.phone)}" placeholder="09XX XXX XXXX"></label>
-      ${catalog?.deliveryUrl ? `<a href="${h(catalog.deliveryUrl)}" target="_blank" rel="noopener noreferrer">Order via our delivery partner ↗</a>` : ''}
       ${formButton('Continue →')}
     </form>`);
 }
@@ -107,8 +114,7 @@ function updateMenu() {
   if (!types.includes(menuType)) menuType = '';
   const categories = catalog.categories.filter(category => !menuType || categoryType(category) === menuType);
   if (!categories.some(category => category._id === selectedCategory)) selectedCategory = '';
-  document.querySelector('#menu-delivery').innerHTML = catalog.deliveryUrl
-    ? `<a href="${h(catalog.deliveryUrl)}" target="_blank" rel="noopener noreferrer">Delivery partner</a>` : '';
+  document.querySelector('#menu-delivery').innerHTML = deliveryLink(catalog.deliveryUrl);
   const filter = (key, label, current, value) => `<button type="button" class="pill" data-${key}="${h(value)}"
     aria-pressed="${current === value}">${h(label)}</button>`;
   document.querySelector('#types').innerHTML = [filter('menutype', 'All', menuType, ''),

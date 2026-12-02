@@ -17,6 +17,26 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await server?.close(); });
 
+test('UI-05 the delivery action opens the configured Maxim booking page', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true });
+  const deliveryUrl = 'https://taximaxim.com/ph/en/8348-cagayan%2Bde%2Boro/order-a-taxi-online';
+  try {
+    await page.route('**/api/menu', async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), deliveryUrl } });
+    });
+    await page.goto(server.origin);
+    await page.getByRole('link', { name: 'Order now' }).click();
+    const delivery = page.getByRole('link', { name: 'Book Maxim delivery', exact: true });
+    await delivery.waitFor();
+    assert.equal(await delivery.getAttribute('href'), deliveryUrl);
+    assert.equal(await delivery.getAttribute('target'), '_blank');
+    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Menu', exact: true }).click();
+    await delivery.waitFor();
+    assert.equal(await delivery.getAttribute('href'), deliveryUrl);
+  } finally { await page.close(); }
+});
+
 test('UI-01 desktop dine-in, cart edit, checkout, staff queue, and live customer update', async () => {
   const customer = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const staff = await browser.newPage({ viewport: { width: 1280, height: 800 } });

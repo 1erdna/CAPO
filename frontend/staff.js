@@ -186,9 +186,9 @@ function renderCatalog() {
   const panel = document.querySelector('#staff-panel');
   if (tab === 'settings') {
     panel.innerHTML = `<form id="delivery-form" class="surface stack narrow">
-      <h2>Delivery partner</h2><label>HTTPS storefront URL<input type="url" name="deliveryUrl" maxlength="500"
+      <h2>Delivery partner</h2><label>Booking URL (HTTPS)<input type="url" name="deliveryUrl" maxlength="500"
         placeholder="https://…" value="${h(catalog.deliveryUrl)}"></label>
-      <p class="muted">Leave blank to hide external delivery from the order setup.</p>
+      <p class="muted">Leave blank to hide delivery from the customer menu and order setup.</p>
       <button class="primary" type="submit">Save delivery link</button></form>`;
     return;
   }
