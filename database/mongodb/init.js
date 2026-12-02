@@ -12,11 +12,14 @@ const positive = { bsonType: "int", minimum: 1 };
 
 function applyCollection(name, required, properties) {
   const validator = { $jsonSchema: { bsonType: "object", required, properties } };
-  if (capoDB.getCollectionNames().includes(name)) {
+  const existing = capoDB.getCollectionInfos({ name })[0];
+  if (!existing) {
+    capoDB.createCollection(name, { validator, validationLevel: "strict", validationAction: "error" });
+  } else if (EJSON.stringify(existing.options.validator) !== EJSON.stringify(validator) ||
+      (existing.options.validationLevel ?? "strict") !== "strict" ||
+      (existing.options.validationAction ?? "error") !== "error") {
     const result = capoDB.runCommand({ collMod: name, validator, validationLevel: "strict", validationAction: "error" });
     if (!result.ok) throw new Error("Failed updating " + name + ": " + tojson(result));
-  } else {
-    capoDB.createCollection(name, { validator, validationLevel: "strict", validationAction: "error" });
   }
   print("Configured: " + name);
 }
