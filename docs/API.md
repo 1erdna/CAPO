@@ -7,6 +7,8 @@ All routes are relative to `/api`. Requests with bodies use JSON. Amounts are in
 | `GET /health` | Public | Pings MongoDB |
 | `GET /menu` | Public | Active categories, available items, modifier options, optional delivery URL |
 | `GET /tables` | Public | Active table codes and capacities |
+| `GET /live/menu` | Public | Event stream for menu changes. Fetch `/menu` on an event |
+| `GET /live/operations` | Admin, Staff, Cashier | Event stream for queue updates. Fetch `/operations` on an event |
 | `POST /orders` | Guest | Requires UUID `Idempotency-Key`. Accepts `customer`, `orderType`, `tableId` for dine-in and `items`. Returns private tracking key and authoritative total |
 | `GET /orders/:code` | Guest tracking key | Order status, itemized lines, requests, invoice and receipts |
 | `POST /orders/:code/cancel` | Guest tracking key | Cancels a pending order. Send an empty JSON object |

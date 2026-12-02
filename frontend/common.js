@@ -51,3 +51,10 @@ export async function busy(element, operation) {
 }
 
 export const status = value => `<span class="status" data-status="${h(value)}">${h(title(value))}</span>`;
+
+export function subscribeUpdates(resource, refresh) {
+  const stream = new EventSource('/api/live/' + resource);
+  stream.addEventListener('open', refresh);
+  stream.addEventListener('message', refresh);
+  return stream;
+}

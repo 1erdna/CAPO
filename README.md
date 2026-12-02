@@ -1,9 +1,10 @@
-# CAPO Restaurant Ordering and Management System
+# CapoCIS · Contactless QR Menu and Guest Interaction
 
-Cápo Restobar's classroom software engineering project. Guests can browse the menu, order for dine-in or pickup, reserve a table, and track their visit. Staff can manage the queue, reservations and service requests. Administrators manage the catalog, table QR codes, staff accounts, and the optional delivery partner link.
+CapoCIS is the classroom software engineering project for Cápo Restobar. Diners scan a table QR code to browse the menu, customize an order, and call staff or request the bill. Kitchen and bar staff work from a shared live queue, and managers maintain menu prices, availability, table QR codes, and the delivery partner link.
 
 | Entry point | Use |
 | --- | --- |
+| [GitHub Pages preview](https://1erdna.github.io/CAPO/) | Public project overview and restaurant menu highlights |
 | `http://localhost:3000` | Customer website |
 | `http://localhost:3000/staff.html` | Staff, cashier and administrator sign-in |
 | `http://localhost:3000/api/health` | Application and database health check |
@@ -38,13 +39,14 @@ The application serves the frontend and API from the same origin. Edit `frontend
 
 ## Demonstration walkthrough
 
-1. Select **Order now**, enter a demo name, choose dine-in and pick a table.
-2. Search for Buffalo Wings, add Extra Dip and quantity two. The total should be ₱320.00. Submit and keep the order status open.
-3. Open `/staff.html` in a second tab. Sign in and advance the order through Confirmed, Preparing and Ready. The customer page updates automatically.
-4. Use **Call staff** or **Request bill** from the customer tab. Acknowledge or resolve the request from the staff queue.
-5. Open the bill, record a demo payment and confirm the balance becomes ₱0.00. View the invoice and receipt from the customer page.
-6. Reserve a table from the customer page, then confirm it from the staff dashboard. Try the same table at an overlapping time to see how CAPO handles the conflict.
-7. In the admin dashboard, edit a menu item or generate a QR image for an active table. A scanned QR preselects the table for dine-in.
+1. Sign in as an admin at `/staff.html`. Open **Tables**, choose an active table, and open **Table QR**. Keep **Live queue** open in a staff tab.
+2. Scan the QR code or open its decoded URL in a guest browser. The menu identifies the table. Add two portions of Buffalo Wings with Extra Dip, then enter a demo name at checkout and place the ₱320.00 order.
+3. Confirm the new order appears in the Kitchen & Bar Display. Advance it through Confirmed, Preparing, and Ready.
+4. On the guest order-status page, choose **Call staff** or **Request bill**. Acknowledge and resolve the alert in **Service requests**, then advance the order through Served and Completed.
+5. Keep the menu open in the guest browser. From an admin tab, edit a price or disable a menu item. Confirm the guest menu updates on its own.
+6. For the additional classroom billing workflow, record a demo payment on an eligible order and confirm the balance becomes ₱0.00. You can also book a table and check how the system rejects conflicting reservations.
+
+For a QR scan on a separate phone, set `PUBLIC_ORIGIN` to an address the phone can reach. A QR code with `localhost` refers to the device scanning it.
 
 ## Tests
 
@@ -55,9 +57,12 @@ npx playwright install --with-deps chromium
 CAPO_TEST_MONGODB_URI='mongodb://capo_root:YOUR_TEST_PASSWORD@127.0.0.1:27017/capo_db?authSource=admin&directConnection=true' npm test
 ```
 
-In PowerShell, set `$env:CAPO_TEST_MONGODB_URI` separately, then run `npm test`. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` if using an existing compatible Chromium binary. CI runs the original MongoDB smoke tests and sample queries, followed by the API and Chromium browser tests.
+In PowerShell, set `$env:CAPO_TEST_MONGODB_URI` separately, then run `npm test`. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` if using an existing compatible Chromium binary. CI runs the MongoDB smoke tests, API tests, and Chromium browser tests, including a decoded table QR, a live staff alert, and a live price and availability change.
 
 ## Hosting
+
+The public GitHub Pages site is a static project preview. The interactive app uses one Node.js service for the frontend, API, and server-sent events. The proposal listed React/Vite/Tailwind, Socket.IO, and split hosting as tentative choices.
+
 
 1. Provision a MongoDB Atlas cluster and authorize the host's specific egress addresses or private network. Use an Atlas database user scoped to `capo_db`. Add the Atlas URI to the application's secret environment variables.
 2. Run `database/mongodb/init.js` with a database account permitted to create collections, validators and indexes. Run `seed.js` only on a dedicated demonstration database. Run `npm run admin:create` with a private administrator account.

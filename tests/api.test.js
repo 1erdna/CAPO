@@ -39,6 +39,7 @@ test('API-01 health, public menu, item modifiers and active tables', async () =>
 
 test('API-02 staff sign-in, password storage, logout and role boundaries', async () => {
   assert.equal((await req('/operations')).status, 401);
+  assert.equal((await req('/live/operations')).status, 401);
   assert.equal((await save('/auth/login', null, 'POST',
     { email: server.accounts.ADMIN.email, password: 'wrong' })).status, 401);
   const admin = await server.login('ADMIN');

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
+import jsQR from 'jsqr';
+import { PNG } from 'pngjs';
 import { testServer } from './harness.js';
 
 let server;
@@ -58,7 +60,8 @@ test('UI-01 desktop dine-in, cart edit, checkout, staff queue, and live customer
     await staff.getByLabel('Password').fill(server.accounts.ADMIN.password);
     await staff.getByRole('button', { name: 'Sign in' }).click();
     const card = staff.locator('article').filter({ hasText: reference });
-    await card.getByRole('button', { name: 'Acknowledge' }).click();
+    const alert = staff.getByRole('region', { name: 'Service requests' }).locator('article').filter({ hasText: reference });
+    await alert.getByRole('button', { name: 'Acknowledge' }).click();
     await card.getByRole('button', { name: 'Resolve' }).waitFor();
     await card.getByRole('button', { name: 'Update status' }).click();
     await customer.getByText('Confirmed', { exact: true }).waitFor({ timeout: 9000 });
@@ -108,9 +111,13 @@ test('UI-02 mobile reservation form, persistent tracking and usable menu layout'
   } finally { await page.close(); }
 });
 
-test('UI-03 admin edits menu availability from the mobile staff dashboard', async () => {
+test('UI-03 menu price and availability edits reach an open mobile guest menu', async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const guest = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true });
   try {
+    await observeUpdates(guest, 'menu');
+    await guest.goto(server.origin + '/#menu');
+    await guest.waitForFunction(() => window.capoEvents.open);
     await page.goto(server.origin + '/staff.html');
     await page.getByLabel('Email').fill(server.accounts.ADMIN.email);
     await page.getByLabel('Password').fill(server.accounts.ADMIN.password);
@@ -124,10 +131,89 @@ test('UI-03 admin edits menu availability from the mobile staff dashboard', asyn
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     const row = page.locator('article').filter({ hasText: 'Browser Test Snack' });
     await row.getByText(/₱74.50/).waitFor();
+    const menuCard = guest.locator('.menu-card').filter({ hasText: 'Browser Test Snack' });
+    await menuCard.getByText('₱74.50', { exact: true }).waitFor({ timeout: 4000 });
+    await row.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByLabel('Price (PHP)').fill('81.00');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await menuCard.getByText('₱81.00', { exact: true }).waitFor({ timeout: 4000 });
     await row.getByRole('button', { name: 'Disable' }).click();
     await row.getByText(/Inactive/).waitFor();
+    await menuCard.waitFor({ state: 'hidden', timeout: 4000 });
+    assert.ok((await guest.evaluate(() => window.capoEvents.events)).length >= 3);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
     await page.getByRole('button', { name: 'Sign out' }).click();
     await page.getByRole('heading', { name: 'Staff sign in' }).waitFor();
-  } finally { await page.close(); }
+  } finally { await page.close(); await guest.close(); }
+});
+
+async function observeUpdates(page, stream) {
+  await page.addInitScript(resource => {
+    const EventSource = window.EventSource;
+    window.capoEvents = { open: false, events: [] };
+    window.EventSource = class extends EventSource {
+      constructor(url, options) {
+        super(url, options);
+        if (url !== '/api/live/' + resource) return;
+        window.capoEvents.open = false;
+        this.addEventListener('open', () => { window.capoEvents.open = true; });
+        this.addEventListener('message', event => { window.capoEvents.events.push(event.data); });
+      }
+    };
+  }, stream);
+}
+
+test('UI-04 table QR opens mobile ordering and pushes orders and staff calls to an open queue', async () => {
+  const guest = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true });
+  const staff = await browser.newPage();
+  try {
+    await observeUpdates(staff, 'operations');
+    await staff.goto(server.origin + '/staff.html');
+    await staff.getByLabel('Email').fill(server.accounts.ADMIN.email);
+    await staff.getByLabel('Password').fill(server.accounts.ADMIN.password);
+    await staff.getByRole('button', { name: 'Sign in' }).click();
+    await staff.getByRole('button', { name: 'Tables', exact: true }).click();
+    const table = staff.locator('article').filter({ hasText: 'T02' });
+    const qrPath = await table.getByRole('link', { name: 'Table QR' }).getAttribute('href');
+    const qr = await staff.request.get(new URL(qrPath, server.origin).href);
+    assert.equal(qr.status(), 200);
+    const image = PNG.sync.read(await qr.body());
+    const decoded = jsQR(new Uint8ClampedArray(image.data), image.width, image.height);
+    assert.equal(decoded?.data, 'http://capo.example.test/?table=T02#menu');
+
+    await staff.getByRole('button', { name: 'Live queue' }).click();
+    await staff.waitForFunction(() => window.capoEvents.open);
+    await staff.getByRole('heading', { name: 'Order queue' }).waitFor();
+    const url = new URL(decoded.data);
+    await guest.goto(server.origin + url.pathname + url.search + url.hash);
+    await guest.getByText('Dine in at table T02', { exact: true }).waitFor();
+    await guest.getByRole('button', { name: 'Customize Buffalo Wings' }).click();
+    await guest.getByLabel(/Extra Dip/).check();
+    await guest.getByRole('button', { name: 'Add to cart' }).click();
+    await guest.getByRole('link', { name: /Cart 1/ }).click();
+    await guest.getByLabel('Your name').fill('QR Test Guest');
+    await guest.getByRole('button', { name: 'Place order' }).click();
+    await guest.getByRole('heading', { name: 'Order status' }).waitFor();
+    const reference = await guest.locator('main .surface strong').first().textContent();
+    const order = staff.locator('article').filter({ hasText: reference });
+    await staff.waitForFunction(() => window.capoEvents.events.length >= 1, undefined, { timeout: 4000 });
+    await order.waitFor({ timeout: 4000 });
+    assert.match(await order.textContent(), /QR Test Guest[\s\S]*T02/);
+
+    await guest.getByRole('button', { name: 'Call staff' }).click();
+    const requests = staff.getByRole('region', { name: 'Service requests' });
+    const alert = requests.locator('article').filter({ hasText: reference });
+    await alert.getByText('Service call', { exact: true }).waitFor({ timeout: 4000 });
+    await staff.waitForFunction(() => window.capoEvents.events.length >= 2, undefined, { timeout: 4000 });
+    assert.ok((await staff.evaluate(() => window.capoEvents.events)).every(event => event === '{}'));
+    await alert.getByRole('button', { name: 'Acknowledge' }).click();
+    await alert.getByRole('button', { name: 'Resolve' }).click();
+    await alert.waitFor({ state: 'hidden' });
+    for (const next of ['Confirmed', 'Preparing', 'Ready', 'Served', 'Completed']) {
+      const card = staff.locator('article').filter({ hasText: reference });
+      await card.getByRole('combobox', { name: 'Next status' }).selectOption({ label: next });
+      await card.getByRole('button', { name: 'Update status' }).click();
+      await card.getByText(next, { exact: true }).waitFor();
+    }
+  } finally { await guest.close(); await staff.close(); }
 });

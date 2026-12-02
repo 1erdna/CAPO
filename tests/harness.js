@@ -17,7 +17,8 @@ export async function testServer() {
   await db.collection('users').insertMany(Object.values(accounts).map(({ password, ...user }) => ({
     ...user, passwordHash: hashPassword(password), isActive: true, createdAt: new Date(),
   })));
-  const server = buildApp(client, db, { publicOrigin: 'http://capo.example.test' }).listen(0, '127.0.0.1');
+  const app = buildApp(client, db, { publicOrigin: 'http://capo.example.test' });
+  const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const origin = 'http://127.0.0.1:' + server.address().port;
   const cookies = {};
@@ -37,6 +38,7 @@ export async function testServer() {
   }
   return { client, db, origin, accounts, request, login, suffix,
     async close() {
+      app.locals.closeLiveUpdates();
       await new Promise(resolve => server.close(resolve));
       await client.close();
     },

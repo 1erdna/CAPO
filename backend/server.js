@@ -30,10 +30,13 @@ try {
   });
   const server = app.listen(port, host, () => console.log('CAPO is listening on ' + host + ':' + port));
   for (const signal of ['SIGINT', 'SIGTERM']) {
-    process.once(signal, () => server.close(async () => {
-      await client.close();
-      process.exit(0);
-    }));
+    process.once(signal, () => {
+      app.locals.closeLiveUpdates();
+      server.close(async () => {
+        await client.close();
+        process.exit(0);
+      });
+    });
   }
 } catch (error) {
   await client.close();

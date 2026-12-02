@@ -1,4 +1,4 @@
-import { api, busy, fields, h, localDate, money, notice, status, title } from './common.js';
+import { api, busy, fields, h, localDate, money, notice, status, subscribeUpdates, title } from './common.js';
 
 const app = document.querySelector('#staff-app');
 const editor = document.querySelector('#editor');
@@ -11,6 +11,7 @@ let catalog;
 let orderFilter = 'OPEN';
 let snapshot = '';
 let generation = 0;
+let liveOperations;
 
 const selected = (a, b) => a === b ? 'selected' : '';
 const check = value => value ? 'checked' : '';
@@ -23,6 +24,7 @@ const activeOrder = row => !['CANCELLED', 'COMPLETED'].includes(row.status) ||
   (row.status === 'COMPLETED' && row.bill.balanceCentavos > 0);
 
 function renderLogin() {
+  liveOperations?.close();
   logout.hidden = true;
   app.innerHTML = `<section class="shell narrow"><div class="section-heading"><h1>Staff sign in</h1></div>
     <form id="login-form" class="surface stack">
@@ -33,14 +35,19 @@ function renderLogin() {
 }
 
 function renderShell() {
+  liveOperations?.close();
+  snapshot = '';
   logout.hidden = false;
-  app.innerHTML = shell(`<div class="dashboard-heading"><h1>Restaurant operations</h1>
+  app.innerHTML = shell(`<div class="dashboard-heading"><h1>Kitchen &amp; Bar Display</h1>
     <p class="staff-profile">${h(user.fullName)} · ${title(user.role)}</p></div>
     <div class="row tab-row" aria-label="Operations sections">
-      <button class="pill" data-tab="operations" aria-pressed="${tab === 'operations'}">Orders &amp; reservations</button>
+      <button class="pill" data-tab="operations" aria-pressed="${tab === 'operations'}">Live queue</button>
       ${user.role === 'ADMIN' ? Object.entries(sections).map(([key, label]) =>
         `<button class="pill" data-tab="${key}" aria-pressed="${tab === key}">${label}</button>`).join('') : ''}
-    </div><div id="staff-panel"><p role="status">Loading…</p></div>`);
+    </div>
+    <p id="queue-status" class="sr-only" role="status"></p>
+    <div id="staff-panel"><p role="status">Loading…</p></div>`);
+  if (tab === 'operations') liveOperations = subscribeUpdates('operations', () => void refresh());
 }
 
 function transitionForm(kind, row) {
@@ -67,28 +74,49 @@ function orderCard(row) {
           <label>Demo payment method<select name="method">${statusOptions(['CASH', 'CARD', 'E_WALLET'])}</select></label>
           <button type="submit" class="small subtle">Record demo payment</button></form>` : ''}
     </details>
-    ${(row.requests ?? []).map(request => `<div class="split"><p>${request.type === 'BILL' ? 'Bill request' : 'Service call'} ${status(request.status)}</p>
-      ${canProcess() && request.status !== 'RESOLVED' ? `<button class="small subtle" data-resolve="${h(request.id)}"
-        data-order="${h(row._id)}" data-next="${request.status === 'PENDING' ? 'ACKNOWLEDGED' : 'RESOLVED'}">${request.status === 'PENDING' ? 'Acknowledge' : 'Resolve'}</button>` : ''}</div>`).join('')}
+  </article>`;
+}
+
+function serviceAlerts(orders) {
+  return orders.flatMap(order => (order.requests ?? [])
+    .filter(request => request.status !== 'RESOLVED')
+    .map(request => ({ order, request })))
+    .sort((a, b) => new Date(a.request.createdAt) - new Date(b.request.createdAt));
+}
+
+function serviceCard({ order, request }) {
+  const action = request.status === 'PENDING' ? 'Acknowledge' : 'Resolve';
+  const next = request.status === 'PENDING' ? 'ACKNOWLEDGED' : 'RESOLVED';
+  return `<article class="surface compact">
+    <div class="split"><strong>${request.type === 'BILL' ? 'Bill request' : 'Service call'}</strong>${status(request.status)}</div>
+    <p>${order.table ? 'Table ' + h(order.table.code) + ' · ' : ''}${h(order.orderNumber)}</p>
+    ${canProcess() ? `<div class="row"><button class="small subtle" data-resolve="${h(request.id)}"
+      data-order="${h(order._id)}" data-next="${next}">${action}</button></div>` : ''}
   </article>`;
 }
 
 function renderOperations(data) {
   const orders = orderFilter === 'OPEN' ? data.orders.filter(activeOrder) : data.orders;
+  const alerts = serviceAlerts(data.orders);
+  document.querySelector('#queue-status').textContent = alerts.length + ' open service requests.';
   const before = document.querySelector('#staff-panel');
   const openBills = new Set([...before.querySelectorAll('details[open]')].map(detail => detail.closest('article')?.querySelector('strong')?.textContent));
   before.innerHTML = `<div class="operations-grid">
     <section class="stack"><div class="split"><h2>Order queue</h2><select aria-label="Orders to show" id="order-filter">
       ${option('OPEN', 'Open orders', orderFilter)}${option('ALL', 'Recent orders', orderFilter)}</select></div>
       ${orders.map(orderCard).join('') || '<p class="empty">No orders in this view.</p>'}</section>
-    <section class="stack"><h2>Reservations</h2>
+    <div class="stack">
+      <section class="stack" aria-label="Service requests"><h2>Service requests</h2>
+        ${alerts.map(serviceCard).join('') || '<p class="empty">No open requests.</p>'}</section>
+      <section class="stack"><h2>Reservations</h2>
       ${data.reservations.map(row => `<article class="surface compact"><div class="split"><strong>${h(row.reservationCode)}</strong>${status(row.status)}</div>
         <p>${h(row.customer?.fullName ?? 'Guest')} · ${h(row.table?.code ?? 'Table')} · ${row.guestCount} guests</p>
         <p class="muted">${h(localDate(row.startAt))} · ${h(row.customer?.phone ?? '')}</p>
         ${row.notes ? `<p class="muted">${h(row.notes)}</p>` : ''}${transitionForm('reservations', row)}</article>`).join('') ||
-        '<p class="empty">No reservations recorded.</p>'}</section></div>`;
+        '<p class="empty">No reservations recorded.</p>'}</section></div></div>`;
   for (const card of before.querySelectorAll('article')) {
-    if (openBills.has(card.querySelector('strong')?.textContent)) card.querySelector('details').open = true;
+    const bill = card.querySelector('details');
+    if (bill && openBills.has(card.querySelector('strong')?.textContent)) bill.open = true;
   }
 }
 

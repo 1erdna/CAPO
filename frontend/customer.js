@@ -1,4 +1,4 @@
-import { api, busy, fields, h, localDate, money, notice, readSaved, save, status, title, uuid } from './common.js';
+import { api, busy, fields, h, localDate, money, notice, readSaved, save, status, subscribeUpdates, title, uuid } from './common.js';
 
 const app = document.querySelector('#app');
 const home = document.querySelector('#home');
@@ -18,6 +18,8 @@ let activeTrack = null;
 let trackVersion = '';
 let routeVersion = 0;
 let trackingTimer;
+let liveMenu;
+let menuVersion = 0;
 let editIndex = -1;
 
 const go = path => { location.hash = path; };
@@ -35,6 +37,8 @@ const option = (value, label, selected = false) => `<option value="${h(value)}" 
 const tableOptions = (selected = '') => option('', 'Choose a table') + (tables ?? [])
   .map(table => option(table._id, table.code + ' · ' + table.capacity + ' seats', selected === table._id)).join('');
 const categoryType = category => category.kind ?? 'Foods';
+const dineInTable = () => orderSetup.orderType === 'DINE_IN'
+  ? tables?.find(table => table._id === orderSetup.tableId) : undefined;
 const trackUrl = entry => '#track/' + entry.type + '/' + entry.code + '/' + entry.trackingKey;
 const trackingHeaders = entry => ({ 'X-Tracking-Key': entry.trackingKey });
 
@@ -47,6 +51,7 @@ function addTracking(type, result) {
 
 async function getTables() {
   tables = await api('/tables');
+  if (!tables.some(table => table._id === orderSetup.tableId)) orderSetup.tableId = '';
   if (scannedTable && !orderSetup.tableId) {
     const match = tables.find(table => table.code === scannedTable);
     if (match) orderSetup.tableId = match._id;
@@ -82,24 +87,30 @@ function renderTable() {
 }
 
 function renderMenu() {
+  const table = dineInTable();
   app.innerHTML = `<section class="shell menu-shell">
-    <div class="section-heading split"><div><p class="eyebrow">CÁPO RESTOBAR</p><h1>The menu</h1><p>Classroom demo catalog</p></div>
+    <div class="section-heading split"><div><p class="eyebrow">CÁPO RESTOBAR</p><h1>The menu</h1><p>${table ? 'Dine in at table ' + h(table.code) : 'Classroom demo catalog'}</p></div>
       ${orderSetup.fullName ? `<a class="button subtle" href="#order">Edit ${orderSetup.orderType === 'DINE_IN' ? 'dine-in' : 'pickup'} details</a>`
         : '<a class="button subtle" href="#order">Set up order</a>'}
     </div>
     <label class="search"><span class="sr-only">Search the menu</span><input id="menu-search" type="search" placeholder="Search the menu…" value="${h(search)}"></label>
     <div id="types" class="filters" aria-label="Menu sections"></div>
     <div id="categories" class="filters" aria-label="Menu categories"></div>
+    <div id="menu-delivery"></div>
     <div id="menu-results"></div>
   </section>`;
   updateMenu();
 }
 
 function updateMenu() {
+  const types = [...new Set(catalog.categories.map(categoryType))];
+  if (!types.includes(menuType)) menuType = '';
   const categories = catalog.categories.filter(category => !menuType || categoryType(category) === menuType);
+  if (!categories.some(category => category._id === selectedCategory)) selectedCategory = '';
+  document.querySelector('#menu-delivery').innerHTML = catalog.deliveryUrl
+    ? `<a href="${h(catalog.deliveryUrl)}" target="_blank" rel="noopener noreferrer">Delivery partner</a>` : '';
   const filter = (key, label, current, value) => `<button type="button" class="pill" data-${key}="${h(value)}"
     aria-pressed="${current === value}">${h(label)}</button>`;
-  const types = [...new Set(catalog.categories.map(categoryType))];
   document.querySelector('#types').innerHTML = [filter('menutype', 'All', menuType, ''),
     ...types.map(type => filter('menutype', type, menuType, type))].join('');
   document.querySelector('#categories').innerHTML = [filter('category', 'All categories', selectedCategory, ''),
@@ -121,6 +132,24 @@ function updateMenu() {
         </article>`).join('')}</div></section>`;
   }).join('');
   document.querySelector('#menu-results').innerHTML = sections || '<p class="empty">No menu items match your search.</p>';
+}
+
+async function refreshMenu(version) {
+  const request = ++menuVersion;
+  try {
+    const next = await api('/menu');
+    if (version !== routeVersion || request !== menuVersion) return;
+    const activeItem = itemDialog.open ? itemDialog.querySelector('#item-form')?.dataset.itemId : undefined;
+    if (activeItem) {
+      const findItem = data => data.items.find(item => item._id === activeItem);
+      if (JSON.stringify(findItem(catalog)) !== JSON.stringify(findItem(next))) {
+        itemDialog.close();
+        notice('This item changed. Please check the updated menu.');
+      }
+    }
+    catalog = next;
+    updateMenu();
+  } catch { /* Keep the visible menu until the next refresh. */ }
 }
 
 function openItem(id, index = -1) {
@@ -176,8 +205,10 @@ function saveItem(form) {
 }
 
 function renderCheckout() {
-  const table = tables.find(entry => entry._id === orderSetup.tableId);
-  const canSubmit = orderSetup.fullName && (orderSetup.orderType === 'TAKEOUT' || table);
+  const table = dineInTable();
+  const fromTableQr = Boolean(table && table.code === scannedTable);
+  const needsName = fromTableQr && !orderSetup.fullName;
+  const canSubmit = fromTableQr || (orderSetup.fullName && (orderSetup.orderType === 'TAKEOUT' || table));
   app.innerHTML = panel(heading('Your cart') + (!cart.length
     ? '<p class="empty">Your cart is empty.</p><a class="button primary" href="#menu">Browse menu</a>'
     : `<div class="stack">
@@ -188,9 +219,12 @@ function renderCheckout() {
           <button class="small subtle" data-remove="${index}">Remove</button></div>
       </div><strong>${money(rowValue(line))}</strong></article>`).join('')}
       <div class="total split"><span>Estimated total</span><strong>${money(cartValue())}</strong></div>
-      ${canSubmit ? `<div class="surface split"><span>${h(orderSetup.fullName)} · ${table && orderSetup.orderType === 'DINE_IN' ? 'Dine in at ' + h(table.code) : 'Pickup'}</span>
+      ${canSubmit ? `<div class="surface split"><span>${orderSetup.fullName ? h(orderSetup.fullName) + ' · ' : ''}${table ? 'Dine in at ' + h(table.code) : 'Pickup'}</span>
         <div class="row"><a href="#order">Edit details</a>${orderSetup.orderType === 'DINE_IN' ? '<a href="#table">Change table</a>' : ''}</div></div>
-        <form id="checkout-form">${formButton('Place order →')}</form>`
+        <form id="checkout-form" class="stack">
+          ${needsName ? '<label>Your name<input name="fullName" autocomplete="name" required maxlength="120"></label>' : ''}
+          ${formButton('Place order →')}
+        </form>`
         : '<a class="button primary wide" href="#order">Set up your order →</a>'}
       <a class="button subtle wide" href="#menu">Add more items</a>
     </div>`));
@@ -268,6 +302,7 @@ function orderTrackingContent(data) {
 async function render() {
   const current = ++routeVersion;
   clearInterval(trackingTimer);
+  liveMenu?.close();
   activeTrack = null;
   trackVersion = '';
   const [page, type, code, secret] = location.hash.slice(1).split('/');
@@ -287,7 +322,11 @@ async function render() {
     switch (page) {
       case 'order': renderSetup(); break;
       case 'table': renderTable(); break;
-      case 'menu': renderMenu(); break;
+      case 'menu':
+        renderMenu();
+        liveMenu = subscribeUpdates('menu', () => void refreshMenu(current));
+        trackingTimer = setInterval(() => void refreshMenu(current), 15_000);
+        break;
       case 'checkout': renderCheckout(); break;
       case 'reserve': renderReserve(); break;
       case 'track':
@@ -331,11 +370,12 @@ document.addEventListener('submit', event => {
       case 'item-form': saveItem(form); break;
       case 'checkout-form': {
         const result = await api('/orders', { method: 'POST', headers: { 'Idempotency-Key': orderSubmissionKey },
-          body: { customer: { fullName: orderSetup.fullName, phone: orderSetup.phone },
+          body: { customer: { fullName: data.fullName ?? orderSetup.fullName, phone: orderSetup.phone },
             orderType: orderSetup.orderType,
             tableId: orderSetup.orderType === 'DINE_IN' ? orderSetup.tableId : undefined,
             items: cart.map(({ menuItemId, quantity, modifiers, specialInstructions }) =>
               ({ menuItemId, quantity, modifiers, specialInstructions })) } });
+        if (data.fullName) orderSetup.fullName = data.fullName;
         cart = [];
         orderSubmissionKey = uuid();
         updateCart();

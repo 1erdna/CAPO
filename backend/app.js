@@ -5,6 +5,7 @@ import { rateLimit } from 'express-rate-limit';
 import { ZodError, z } from 'zod';
 import { fileURLToPath } from 'node:url';
 import { hashPassword, staffAuth } from './auth.js';
+import { createLiveUpdates } from './live.js';
 import { HttpError, objectId, requireThat, schemas } from './validation.js';
 import { bill, makeOrder, orderSteps, recordPayment, reserve, reservationSteps,
   requestSteps, trackingKey } from './workflows.js';
@@ -24,6 +25,8 @@ export function buildApp(client, db, config = {}) {
   if (config.trustProxy) app.set('trust proxy', config.trustProxy);
   app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: null } },
     strictTransportSecurity: config.secureCookies ? undefined : false }));
+  const live = createLiveUpdates();
+  app.locals.closeLiveUpdates = live.close;
   const api = express.Router();
   app.use('/api', api);
   api.use((req, res, next) => {
@@ -70,6 +73,8 @@ export function buildApp(client, db, config = {}) {
     await db.command({ ping: 1 });
     res.json({ status: 'ok' });
   });
+  api.get('/live/menu', live.subscribe('menu'));
+  api.get('/live/operations', staff(...roleAccounts), live.subscribe('operations'));
   api.get('/menu', async (req, res) => {
     const groups = await categories.find(active).sort({ sortOrder: 1, name: 1 }).toArray();
     const items = await menuItems.find({ categoryId: { $in: groups.map(group => group._id) },
@@ -79,6 +84,7 @@ export function buildApp(client, db, config = {}) {
   api.get('/tables', async (req, res) => res.json((await tables.find(active).sort({ code: 1 }).toArray()).map(safeTable)));
   api.post('/orders', guestWriteLimit, async (req, res) => {
     const order = await makeOrder(db, client, schemas.order.parse(req.body), key(req));
+    live.publish('operations');
     res.status(201).json({ ...await publicOrder(order), trackingKey: order.trackingKey });
   });
   api.get('/orders/:code', async (req, res) => res.json(await publicOrder(await lookup(orders, 'orderNumber', req))));
@@ -87,6 +93,7 @@ export function buildApp(client, db, config = {}) {
     const updated = await orders.findOneAndUpdate({ _id: order._id, status: 'PENDING' },
       { $set: { status: 'CANCELLED', updatedAt: new Date() } }, { returnDocument: 'after' });
     requireThat(updated, 409, 'Only pending orders can be cancelled by a guest.');
+    live.publish('operations');
     res.json(await publicOrder(updated));
   });
   api.post('/orders/:code/requests', guestWriteLimit, async (req, res) => {
@@ -100,10 +107,12 @@ export function buildApp(client, db, config = {}) {
       requests: { $not: { $elemMatch: { type, status: { $ne: 'RESOLVED' } } } },
     }, { $push: { requests: request } }, { returnDocument: 'after' });
     requireThat(updated, 409, 'This request is already open or the order is closed.');
+    live.publish('operations');
     res.status(201).json(request);
   });
   api.post('/reservations', guestWriteLimit, async (req, res) => {
     const booking = await reserve(db, client, schemas.reservation.parse(req.body), key(req));
+    live.publish('operations');
     res.status(201).json({ ...reservationSummary(booking), trackingKey: booking.trackingKey });
   });
   api.get('/reservations/:code', async (req, res) =>
@@ -138,6 +147,7 @@ export function buildApp(client, db, config = {}) {
     const updated = await orders.findOneAndUpdate({ _id: orderId, status: order.status },
       { $set: { status, updatedAt: new Date() } }, { returnDocument: 'after' });
     requireThat(updated, 409, 'The order changed. Refresh and try again.');
+    live.publish('operations');
     res.json(noSecrets(updated));
   });
   api.patch('/operations/orders/:id/requests/:requestId', staff('ADMIN', 'STAFF'), async (req, res) => {
@@ -149,6 +159,7 @@ export function buildApp(client, db, config = {}) {
       requests: { $elemMatch: { id: requestId, status: { $in: allowedPrevious } } } },
     { $set: { 'requests.$.status': status, 'requests.$.updatedAt': new Date() } });
     requireThat(result.matchedCount, 409, 'That service request changed or could not be found.');
+    live.publish('operations');
     res.sendStatus(204);
   });
   api.patch('/operations/reservations/:id/status', staff('ADMIN', 'STAFF'), async (req, res) => {
@@ -157,11 +168,14 @@ export function buildApp(client, db, config = {}) {
     const updated = await reservations.findOneAndUpdate({ _id: id(req), status: { $in: allowedPrevious } },
       { $set: { status, updatedAt: new Date() } }, { returnDocument: 'after' });
     requireThat(updated, 409, 'That reservation status change is unavailable.');
+    live.publish('operations');
     res.json(noSecrets(updated));
   });
   api.post('/operations/orders/:id/payments', staff('ADMIN', 'CASHIER'), async (req, res) => {
     const { method } = schemas.payment.parse(req.body);
-    res.status(201).json(await recordPayment(db, client, id(req), method, req.staff._id));
+    const payment = await recordPayment(db, client, id(req), method, req.staff._id);
+    live.publish('operations');
+    res.status(201).json(payment);
   });
 
   const admin = staff('ADMIN');
@@ -175,11 +189,13 @@ export function buildApp(client, db, config = {}) {
   api.put('/admin/delivery', admin, async (req, res) => {
     const { deliveryUrl } = schemas.delivery.parse(req.body);
     await settings.updateOne({ _id: 'externalDelivery' }, { $set: { url: deliveryUrl || null } }, { upsert: true });
+    live.publish('menu');
     res.json({ deliveryUrl: deliveryUrl || null });
   });
   for (const [path, collection, schema] of [
     ['categories', categories, schemas.category], ['items', menuItems, schemas.menuItem], ['tables', tables, schemas.table],
   ]) {
+    const publishCatalogChange = () => live.publish(path === 'tables' ? 'operations' : 'menu');
     async function catalogRecord(req) {
       const doc = schema.parse(req.body);
       if (path === 'items') {
@@ -192,18 +208,21 @@ export function buildApp(client, db, config = {}) {
       const doc = await catalogRecord(req);
       if (path === 'items') doc.createdAt = doc.updatedAt;
       await collection.insertOne(doc);
+      publishCatalogChange();
       res.status(201).json(doc);
     });
     api.put('/admin/' + path + '/:id', admin, async (req, res) => {
       const doc = await collection.findOneAndUpdate({ _id: id(req) },
         { $set: await catalogRecord(req) }, { returnDocument: 'after' });
       requireThat(doc, 404, 'Record not found.');
+      publishCatalogChange();
       res.json(doc);
     });
     api.delete('/admin/' + path + '/:id', admin, async (req, res) => {
       const flag = path === 'items' ? 'isAvailable' : 'isActive';
       const result = await collection.updateOne({ _id: id(req) }, { $set: { [flag]: false } });
       requireThat(result.matchedCount, 404, 'Record not found.');
+      publishCatalogChange();
       res.sendStatus(204);
     });
   }
