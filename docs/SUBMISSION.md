@@ -39,18 +39,21 @@ Pickup, reservations, and simulated payments are additional classroom workflows 
 
 The team proposal sets the four core features above. The course guidelines treat the technology stack as tentative. This integration uses browser JavaScript and CSS, Express, MongoDB, and native server-sent events. The Trello screenshots guided the landing and ordering layouts. Cápo’s Facebook page supplied the logo, menu highlights and visitor information. Customers order as guests.
 
-## Decisions and remaining work
+## Project scope and deployment
 
 - The homepage links to the restaurant’s published Facebook menu. The ordering catalog and reservations are labeled as classroom demo features. The business contact information comes from the Facebook menu cover.
 - Bookings last 90 minutes and can be requested up to 90 days ahead. Pending, confirmed and seated bookings block overlap for the table.
 - Direct orders support dine-in and pickup. Delivery opens an external storefront if the admin configures one. That provider handles fulfillment and payment.
 - CAPO records simulated Cash, Card and E-Wallet payments. It does not collect payment instrument details. It does not perform real charging, live tax calculations, or official invoicing.
 - The operations view shows the latest 100 orders and reservations. The staff account manager supports creating, activating and deactivating accounts. It does not offer self-service recovery.
-- The [GitHub Pages preview](https://1erdna.github.io/CAPO/) describes the project. Running the interactive app on the public internet requires an Atlas database and a Node.js host. Stable Wi-Fi is needed for live updates. Static QR codes must be reprinted when their table or server address changes. See the [test report](TEST-REPORT.md) for verification.
+- The interactive demo runs over HTTPS on Render with MongoDB Atlas. GitHub Pages hosts the project preview. Table QR codes should be reprinted when the table code or server address changes. The [test report](TEST-REPORT.md) records the local and hosted results.
 
 ## Links
 
 - [GitHub repository](https://github.com/1erdna/CAPO)
-- [Integration branch](https://github.com/1erdna/CAPO/tree/andrei/capo-integration)
+- [Integration pull request](https://github.com/1erdna/CAPO/pull/2)
+- [Live classroom demo](https://capo-restobar.onrender.com/)
+- [Hosted staff sign-in](https://capo-restobar.onrender.com/staff.html)
+- [GitHub Pages project preview](https://1erdna.github.io/CAPO/)
 - [Trello board](https://trello.com/b/XpvspKLL)
 - Local demonstration uses `http://localhost:3000` and `/staff.html`. Setup and walkthrough are in the [README](../README.md).

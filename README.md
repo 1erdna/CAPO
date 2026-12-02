@@ -4,10 +4,11 @@ CapoCIS is the classroom software engineering project for Cápo Restobar. Diners
 
 | Entry point | Use |
 | --- | --- |
+| [Live classroom demo](https://capo-restobar.onrender.com/) | Guest menu, ordering, reservations, and tracking |
+| [Hosted staff sign-in](https://capo-restobar.onrender.com/staff.html) | Staff, cashier and administrator access |
 | [GitHub Pages preview](https://1erdna.github.io/CAPO/) | Public project overview and restaurant menu highlights |
-| `http://localhost:3000` | Customer website |
-| `http://localhost:3000/staff.html` | Staff, cashier and administrator sign-in |
-| `http://localhost:3000/api/health` | Application and database health check |
+
+The hosted demo uses fictional orders and simulated payments. Render may take about a minute to wake after inactivity. Locally, use `http://localhost:3000` for the guest site and `/staff.html` for staff sign-in.
 
 ## Local setup
 
@@ -61,8 +62,7 @@ In PowerShell, set `$env:CAPO_TEST_MONGODB_URI` separately, then run `npm test`.
 
 ## Hosting
 
-The public GitHub Pages site is a static project preview. The interactive app uses one Node.js service for the frontend, API, and server-sent events. The proposal listed React/Vite/Tailwind, Socket.IO, and split hosting as tentative choices.
-
+The [classroom demo](https://capo-restobar.onrender.com/) runs on Render in Singapore with a dedicated MongoDB Atlas demo cluster. The Node.js service serves the frontend, API, and server-sent events from a single origin. Check [hosted health](https://capo-restobar.onrender.com/api/health) and see the [test report](docs/TEST-REPORT.md) for what was verified over HTTPS.
 
 1. Provision a MongoDB Atlas cluster and authorize the host's specific egress addresses or private network. Use an Atlas database user scoped to `capo_db`. Add the Atlas URI to the application's secret environment variables.
 2. Run `database/mongodb/init.js` with a database account permitted to create collections, validators and indexes. Run `seed.js` only on a dedicated demonstration database. Run `npm run admin:create` with a private administrator account.
