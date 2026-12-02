@@ -194,3 +194,9 @@ fieldset legend { padding: 0 .35rem; }
   .surface summary, .total, .muted, .status { color: black; }
   .shell { width: 100%; padding: 0; }
 }
+
+.project-overview { padding-block: clamp(2.3rem, 5vw, 4rem); }
+.project-overview > p { max-width: 60ch; margin: .7rem 0 1.35rem; color: var(--muted); }
+.project-features { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .75rem; }
+.project-features h3 { margin-bottom: .35rem; font-size: 1rem; }
+.project-features p { font-size: .9rem; color: var(--muted); }
