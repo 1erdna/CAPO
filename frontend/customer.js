@@ -44,7 +44,9 @@ const trackingHeaders = entry => ({ 'X-Tracking-Key': entry.trackingKey });
 
 function deliveryLink(url) {
   if (!url) return '';
-  const host = URL.parse(url)?.hostname;
+  let host;
+  try { host = new URL(url).hostname; }
+  catch { return ''; }
   const label = host === 'taximaxim.com' || host?.endsWith('.taximaxim.com') ? 'Book Maxim delivery' : 'Book delivery';
   return `<a class="button subtle" href="${h(url)}" target="_blank" rel="noopener noreferrer">${label} <span aria-hidden="true">↗</span></a>`;
 }

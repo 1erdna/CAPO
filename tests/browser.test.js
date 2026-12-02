@@ -17,23 +17,26 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await server?.close(); });
 
-test('UI-05 the delivery action opens the configured Maxim booking page', async () => {
+test('UI-05 table QR and Maxim delivery work without URL.parse', async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true });
   const deliveryUrl = 'https://taximaxim.com/ph/en/8348-cagayan%2Bde%2Boro/order-a-taxi-online';
   try {
+    await page.addInitScript(() => { delete URL.parse; });
     await page.route('**/api/menu', async route => {
       const response = await route.fetch();
       await route.fulfill({ response, json: { ...await response.json(), deliveryUrl } });
     });
-    await page.goto(server.origin);
-    await page.getByRole('link', { name: 'Order now' }).click();
+    await page.goto(server.origin + '/?table=T02#menu');
+    assert.equal(await page.evaluate(() => typeof URL.parse), 'undefined');
+    await page.getByText('Dine in at table T02', { exact: true }).waitFor();
     const delivery = page.getByRole('link', { name: 'Book Maxim delivery', exact: true });
     await delivery.waitFor();
     assert.equal(await delivery.getAttribute('href'), deliveryUrl);
-    assert.equal(await delivery.getAttribute('target'), '_blank');
-    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Menu', exact: true }).click();
+    await page.getByRole('link', { name: 'Cápo Restobar home' }).click();
+    await page.getByRole('link', { name: 'Order now' }).click();
     await delivery.waitFor();
     assert.equal(await delivery.getAttribute('href'), deliveryUrl);
+    assert.equal(await delivery.getAttribute('target'), '_blank');
   } finally { await page.close(); }
 });
 
