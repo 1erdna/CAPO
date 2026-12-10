@@ -6,6 +6,7 @@ CapoCIS is the classroom software engineering project for Cápo Restobar. Diners
 | --- | --- |
 | [Live classroom demo](https://capo-restobar.onrender.com/) | Guest menu, ordering, reservations, and tracking |
 | [Hosted staff sign-in](https://capo-restobar.onrender.com/staff.html) | Staff, cashier and administrator access |
+| [Backend health check](https://capo-restobar.onrender.com/api/health) | Confirms the Express server can reach MongoDB Atlas |
 | [GitHub Pages preview](https://1erdna.github.io/CAPO/) | Public project overview and restaurant menu highlights |
 
 The hosted demo uses fictional orders and simulated payments. Render may take about a minute to wake after inactivity. Locally, use `http://localhost:3000` for the guest site and `/staff.html` for staff sign-in.
@@ -17,7 +18,6 @@ Requirements are Node.js 22 or newer, npm, and Docker with Compose. CAPO uses a 
 ```sh
 git clone https://github.com/1erdna/CAPO.git
 cd CAPO
-git switch andrei/capo-integration
 cp .env.example .env
 ```
 
@@ -47,7 +47,7 @@ The application serves the frontend and API from the same origin. Edit `frontend
 5. Keep the menu open in the guest browser. From an admin tab, edit a price or disable a menu item. Confirm the guest menu updates on its own.
 6. For the additional classroom billing workflow, record a demo payment on an eligible order and confirm the balance becomes ₱0.00. You can also book a table and check how the system rejects conflicting reservations.
 
-For a QR scan on a separate phone, set `PUBLIC_ORIGIN` to an address the phone can reach. A QR code with `localhost` refers to the device scanning it.
+For a QR scan on a separate phone on the same Wi-Fi, set `HOST=0.0.0.0` and set `PUBLIC_ORIGIN` to the computer's LAN address and port, for example `http://192.168.1.20:3000`. Restart CAPO and generate a new table QR. A QR code with `localhost` refers to the device scanning it.
 
 To show a dish photo on the guest menu, go to **Menu items** in the staff dashboard, add or edit an item, choose a JPEG, PNG, or WebP under **Photo**, and save. CAPO resizes and stores the photo in MongoDB. Removing the photo displays the text description again.
 
@@ -78,5 +78,6 @@ Do not commit `.env`, database URIs containing credentials, or administrator pas
 - [Submission overview and architecture](docs/SUBMISSION.md)
 - [MongoDB data model](docs/MONGODB-DATA-MODEL.md)
 - [Backend API](docs/API.md)
+- [Express routes](backend/app.js) and [order, reservation and payment logic](backend/workflows.js)
 - [Test plan and results](docs/TEST-REPORT.md)
 - [Trello project board](https://trello.com/b/XpvspKLL)

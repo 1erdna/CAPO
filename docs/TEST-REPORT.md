@@ -26,3 +26,9 @@
 | DEP-03 | Verify an administrator catalog edit reaches an open hosted guest menu | Buffalo Wings changed from ₱140.00 to ₱141.00 in the open guest menu. The original ₱140.00 price was restored and the guest menu updated again | PASS |
 
 The local suite used a native MongoDB replica set. [GitHub Actions](https://github.com/1erdna/CAPO/actions/runs/46858517019) also exercised the Docker Compose setup on the [deployed source commit](https://github.com/1erdna/CAPO/commit/34da4667ef73c9bbccc36a6ce6ba8b46a64bc89a). Hosted checks used the [Render demo](https://capo-restobar.onrender.com/) and its dedicated Atlas database on 2 December 2026 (Philippine time).
+
+## Final verification, 10 December 2026 (Philippine time)
+
+- All 20 MongoDB smoke assertions, 8 API tests, and 5 Chromium tests passed on the [final application commit](https://github.com/1erdna/CAPO/commit/f67a333bd4956a4f1bcafd02110c3a1929c2d028). The sample queries completed, and the normal Node entry point served both pages and passed the database health check. Repeating administrator setup preserved the account.
+- UI-03 also verified that a menu photo reaches an open customer menu. UI-05 checked QR ordering and the configured Maxim delivery link with `URL.parse` disabled to cover browsers that lack that method.
+- On Render, the backend health endpoint returned `{"status":"ok"}`. The public API returned 24 menu items, three active tables, and a configured delivery link. Both entry pages and their customer and staff scripts matched the final application commit.
